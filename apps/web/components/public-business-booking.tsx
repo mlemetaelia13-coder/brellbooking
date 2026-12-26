@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, Check, Clock3, MapPin, ShieldCheck, Sparkles, Star, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Clock3, ShieldCheck, Star, Users } from "lucide-react";
 
 type Location = { id: string; name: string; slug: string; addressLine1?: string | null; city?: string | null; currency: string; timezone: string };
 type Service = { id: string; name: string; category?: string | null; description?: string | null; durationMinutes: number; bufferAfterMinutes: number; price: string; usdPrice?: string | null; currency: string; locationId?: string | null };
