@@ -1,0 +1,18 @@
+{
+  "name": "@brellbook/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": ["./src/tokens.css"],
+  "exports": {
+    ".": { "types": "./src/index.ts", "default": "./src/index.ts" },
+    "./mobile": { "types": "./src/mobile.ts", "default": "./src/mobile.ts" },
+    "./tokens.css": "./src/tokens.css",
+    "./tailwind-preset": { "types": "./src/tailwind-preset.ts", "default": "./src/tailwind-preset.ts" }
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  }
+}

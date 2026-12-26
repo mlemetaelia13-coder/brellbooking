@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "BrellBook",
+    "slug": "brellbook",
+    "scheme": "brellbook",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.brellbook.app"
+    },
+    "android": {
+      "package": "com.brellbook.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0D9488"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

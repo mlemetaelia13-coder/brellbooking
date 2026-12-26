@@ -1,0 +1,38 @@
+@import "tailwindcss";
+@import "@brellbook/tokens/tokens.css";
+
+:root {
+  font-family: var(--font-manrope), "Manrope", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bb-canvas);
+  color: var(--bb-text-primary);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+::selection {
+  color: #ffffff;
+  background: #0d9488;
+}
+
+.bb-glass {
+  background: var(--bb-glass-surface);
+  border: 1px solid var(--bb-glass-border);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}

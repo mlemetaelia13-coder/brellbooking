@@ -1,0 +1,39 @@
+{
+  "name": "@brellbook/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "build": "expo export --platform all",
+    "lint": "eslint app src",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf .expo dist"
+  },
+  "dependencies": {
+    "@brellbook/tokens": "workspace:*",
+    "@brellbook/ui": "workspace:*",
+    "@expo-google-fonts/manrope": "^0.4.0",
+    "@react-native-async-storage/async-storage": "^2.2.0",
+    "expo": "~59.0.0",
+    "expo-blur": "~59.0.0",
+    "expo-font": "~59.0.0",
+    "expo-glass-effect": "~59.0.0",
+    "expo-router": "~59.0.0",
+    "expo-splash-screen": "~59.0.5",
+    "expo-status-bar": "~59.0.0",
+    "expo-symbols": "~59.0.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.89.0",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-web": "~0.22.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.3"
+  }
+}
