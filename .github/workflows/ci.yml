@@ -40,6 +40,8 @@ jobs:
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      - name: API authentication and tenant security tests
+        run: pnpm --filter @brellbook/api test:e2e
       - name: Smoke-test API health and Swagger
         shell: bash
         run: |

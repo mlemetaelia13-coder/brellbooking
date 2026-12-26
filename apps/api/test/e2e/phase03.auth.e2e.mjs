@@ -127,8 +127,16 @@ class MemoryPrisma {
     updateMany: async ({ where, data }) => {
       let count = 0;
       for (const token of this.verificationTokens) {
-        if (token.userId === where.userId && token.type === where.type && token.usedAt === null) {
-          Object.assign(token, data); count += 1;
+        const matches =
+          (!where.id || token.id === where.id) &&
+          (!where.userId || token.userId === where.userId) &&
+          (!where.type || token.type === where.type) &&
+          (where.usedAt === undefined || token.usedAt === where.usedAt) &&
+          (!where.attemptCount?.lt || token.attemptCount < where.attemptCount.lt);
+        if (matches) {
+          if (data.attemptCount?.increment) token.attemptCount += data.attemptCount.increment;
+          if (data.usedAt) token.usedAt = data.usedAt;
+          count += 1;
         }
       }
       return { count };

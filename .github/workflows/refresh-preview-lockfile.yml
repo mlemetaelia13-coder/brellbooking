@@ -1,0 +1,51 @@
+name: Refresh preview dependency lockfile
+
+on:
+  push:
+    branches:
+      - preview
+    paths:
+      - "apps/*/package.json"
+      - "packages/*/package.json"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: brellbook-preview-lockfile
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout preview
+        uses: actions/checkout@v4
+        with:
+          ref: preview
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.0.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Refresh lockfile
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+      - name: Commit updated lockfile
+        shell: bash
+        run: |
+          if git diff --quiet -- pnpm-lock.yaml; then
+            echo "Lockfile is already in sync."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          git commit -m "chore(deps): sync preview pnpm lockfile"
+          git push origin HEAD:preview
