@@ -100,14 +100,18 @@ export class PesapalService {
 
   async handleIpn(trackingId: string, merchantReference: string) {
     const payment = await this.prisma.paymentTransaction.findUnique({ where: { merchantReference }, include: { booking: true } });
-    if (!payment || (payment.pesapalTrackingId && payment.pesapalTrackingId !== trackingId)) throw new ConflictException("Pesapal notification did not match a known payment.");
+    if (!payment || !payment.pesapalTrackingId || payment.pesapalTrackingId !== trackingId) throw new ConflictException("Pesapal notification did not match a known payment.");
     const token = await this.getToken();
     const response = await fetch(this.baseUrl() + "/api/Transactions/GetTransactionStatus?orderTrackingId=" + encodeURIComponent(trackingId), {
       headers: { Authorization: "Bearer " + token, Accept: "application/json" },
     });
     if (!response.ok) throw new ServiceUnavailableException("Unable to verify the Pesapal transaction status.");
     const status = await response.json() as PesapalStatus;
-    if (status.status_code === 1 || /completed/i.test(status.payment_status_description || "")) {
+    if (status.merchant_reference && status.merchant_reference !== payment.merchantReference) throw new ConflictException("Pesapal merchant reference does not match the payment record.");
+    if (status.amount !== undefined && Math.abs(status.amount - Number(payment.amount)) > 0.01) throw new ConflictException("Pesapal payment amount does not match the expected amount.");
+    if (status.currency && status.currency.trim() !== payment.currency.trim()) throw new ConflictException("Pesapal payment currency does not match the expected currency.");
+    if (payment.status === "COMPLETED") return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200 };
+    if (status.status_code === 1) {
       await this.bookings.markPaymentCompleted(payment.bookingId, payment.id, status as Record<string, unknown>);
     } else if (status.status_code && status.status_code > 1) {
       await this.prisma.paymentTransaction.update({ where: { id: payment.id }, data: { status: "FAILED", rawStatus: status as Prisma.InputJsonValue } });

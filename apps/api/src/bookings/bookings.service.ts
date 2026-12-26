@@ -1,13 +1,14 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
 } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { TenantContext } from "../organizations/organization.types.js";
 import { NotificationOutboxService } from "../notifications/notification-outbox.service.js";
 import { generateAvailabilitySlots, localDateOf } from "../availability/slot-generator.js";
 import type { AvailabilityQueryDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
 
-const ACTIVE_ALLOCATION_STATUSES = ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED"] as const;
+const ACTIVE_ALLOCATION_STATUSES = ["PENDING_APPROVAL", "CONFIRMED"] as const;
 const HOLD_DURATION_MS = 10 * 60_000;
 
 @Injectable()
@@ -78,22 +79,24 @@ export class BookingsService {
         ],
       },
     });
-    const dayFrom = new Date(query.date + "T00:00:00.000Z");
-    const dayTo = new Date(dayFrom.getTime() + 86_400_000);
+    const timezone = location.timezone || organization.businessProfile!.timezone;
+    const dayFrom = localTimeToUtc(query.date, "00:00", timezone);
+    const nextDateProbe = new Date(dateProbe.getTime() + 86_400_000);
+    const nextDate = nextDateProbe.toISOString().slice(0, 10);
+    const dayTo = localTimeToUtc(nextDate, "00:00", timezone);
     const busy = await this.prisma.bookingAllocation.findMany({
       where: {
         organizationId: organization.id, locationId: location.id,
         ...(query.staffProfileId ? { staffProfileId: query.staffProfileId } : {}),
         startsAt: { lt: dayTo }, endsAt: { gt: dayFrom },
         OR: [
-          { status: { in: ["PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED"] } },
-          { status: "HELD", expiresAt: { gt: new Date() } },
+          { status: { in: ["PENDING_APPROVAL", "CONFIRMED"] } },
+          { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
         ],
       },
       select: { startsAt: true, endsAt: true },
     });
 
-    const timezone = location.timezone || organization.businessProfile!.timezone;
     const policy = organization.policy;
     const slots = generateAvailabilitySlots({
       date: query.date, timezone, opensAt: working.opensAt, closesAt: working.closesAt,
@@ -118,38 +121,47 @@ export class BookingsService {
     const startAt = new Date(input.startAt);
     if (Number.isNaN(startAt.getTime())) throw new BadRequestException("Choose a valid start time.");
     const date = localDateOf(startAt, location.timezone);
-    const availability = await this.getAvailability(slug, { locationId: input.locationId, serviceItemId: input.serviceItemId, staffProfileId: input.staffProfileId, date });
-    if (!availability.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) throw new ConflictException("That time slot is no longer available. Please choose another time.");
-
-    let staffId = input.staffProfileId ?? null;
-    if (!staffId) {
-      const candidate = await this.prisma.staffProfile.findFirst({
+    let candidateStaffIds: Array<string | null> = [];
+    if (input.staffProfileId) {
+      candidateStaffIds = [input.staffProfileId];
+    } else {
+      const candidates = await this.prisma.staffProfile.findMany({
         where: { organizationId: organization.id, isActive: true, OR: [{ locationId: input.locationId }, { locationId: null }] },
-        orderBy: { name: "asc" },
+        orderBy: { name: "asc" }, select: { id: true },
       });
-      staffId = candidate?.id ?? null;
+      candidateStaffIds = candidates.length ? candidates.map((item) => item.id) : [null];
     }
+    const allowedCandidates: Array<string | null> = [];
+    for (const candidateId of candidateStaffIds) {
+      const availability = await this.getAvailability(slug, { locationId: input.locationId, serviceItemId: input.serviceItemId, ...(candidateId ? { staffProfileId: candidateId } : {}), date });
+      if (availability.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) allowedCandidates.push(candidateId);
+    }
+    if (!allowedCandidates.length) throw new ConflictException("That time slot is no longer available. Please choose another time.");
     const endAt = new Date(startAt.getTime() + service.durationMinutes * 60_000);
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, organization.policy?.bufferBeforeMinutes ?? 0) * 60_000);
     const blockEnd = new Date(endAt.getTime() + Math.max(service.bufferAfterMinutes, organization.policy?.bufferAfterMinutes ?? 15) * 60_000);
     const holdExpiresAt = new Date(Date.now() + HOLD_DURATION_MS);
-    const bookingReference = "BRL-" + crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+    const bookingReference = "BRL-" + randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
 
     const booking = await this.prisma.$transaction(async (tx) => {
-      const lockKey = input.locationId + ":" + (staffId ?? "ANY") + ":" + date;
+      const lockKey = input.locationId + ":" + date;
       await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", organization.id, lockKey);
-      const overlap = await tx.bookingAllocation.findFirst({
-        where: {
-          organizationId: organization.id, locationId: input.locationId, staffProfileId: staffId,
-          startsAt: { lt: blockEnd }, endsAt: { gt: blockStart },
-          OR: [
-            { status: { in: ["PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED"] } },
-            { status: "HELD", expiresAt: { gt: new Date() } },
-          ],
-        },
-        select: { id: true },
-      });
-      if (overlap) throw new ConflictException("That specialist is already booked for this time.");
+      let staffId: string | null | undefined;
+      for (const candidateId of allowedCandidates) {
+        const overlap = await tx.bookingAllocation.findFirst({
+          where: {
+            organizationId: organization.id, locationId: input.locationId, staffProfileId: candidateId,
+            startsAt: { lt: blockEnd }, endsAt: { gt: blockStart },
+            OR: [
+              { status: { in: ["PENDING_APPROVAL", "CONFIRMED"] } },
+              { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!overlap) { staffId = candidateId; break; }
+      }
+      if (staffId === undefined) throw new ConflictException("All specialists are already booked for this time.");
       return tx.booking.create({
         data: {
           organizationId: organization.id, locationId: input.locationId, serviceItemId: input.serviceItemId,
@@ -240,7 +252,7 @@ export class BookingsService {
   async confirmBooking(tenant: TenantContext, id: string, userId: string) {
     this.assertTenant(tenant);
     const booking = await this.getTenantBooking(tenant, id);
-    if (!["HELD", "PENDING_APPROVAL", "PENDING_PAYMENT"].includes(booking.status)) throw new ConflictException("This booking cannot be confirmed from its current state.");
+    if (!["HELD", "PENDING_APPROVAL"].includes(booking.status)) throw new ConflictException("This booking cannot be confirmed from its current state. Payment must be completed first when a deposit is required.");
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.booking.update({ where: { id }, data: { status: "CONFIRMED", holdExpiresAt: null, passCode: booking.bookingReference } });
       await tx.bookingAllocation.updateMany({ where: { bookingId: id }, data: { status: "CONFIRMED", expiresAt: null } });
@@ -282,11 +294,15 @@ export class BookingsService {
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, policy?.bufferBeforeMinutes ?? 0) * 60_000);
     const blockEnd = new Date(endAt.getTime() + Math.max(service.bufferAfterMinutes, policy?.bufferAfterMinutes ?? 15) * 60_000);
     const date = localDateOf(startAt, location.timezone);
+    const available = await this.getAvailability(booking.organizationId ? (await this.prisma.organization.findUnique({ where: { id: booking.organizationId }, select: { slug: true } }))!.slug : "", {
+      locationId: booking.locationId, serviceItemId: booking.serviceItemId, ...(staffId ? { staffProfileId: staffId } : {}), date,
+    });
+    if (!available.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) throw new ConflictException("The new time is not available within business hours or breaks.");
     const result = await this.prisma.$transaction(async (tx) => {
-      const lockKey = booking.locationId + ":" + (staffId ?? "ANY") + ":" + date;
+      const lockKey = booking.locationId + ":" + date;
       await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", tenant.id, lockKey);
       const overlap = await tx.bookingAllocation.findFirst({
-        where: { organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, bookingId: { not: id }, startsAt: { lt: blockEnd }, endsAt: { gt: blockStart }, status: { in: [...ACTIVE_ALLOCATION_STATUSES] } },
+        where: { organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, bookingId: { not: id }, startsAt: { lt: blockEnd }, endsAt: { gt: blockStart }, OR: [ { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } }, { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } } ] },
         select: { id: true },
       });
       if (overlap) throw new ConflictException("The new time is already allocated.");

@@ -98,11 +98,6 @@ model User {
   memberships           OrganizationMember[]
   sentInvites           OrganizationInvite[]   @relation("InviteCreator")
   auditEvents            SecurityAuditLog[]
-  bookings                Booking[]
-  bookingAllocations      BookingAllocation[]
-  breakPeriods            BreakPeriod[]
-  photos                  BusinessPhoto[]
-  reviews                 CustomerReview[]
 
   @@index([createdAt])
   @@map("users")
@@ -414,6 +409,7 @@ model ResourceItem {
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   location       BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  bookingAllocations BookingAllocation[]
 
   @@index([organizationId, isActive, name])
   @@index([locationId, isActive])
