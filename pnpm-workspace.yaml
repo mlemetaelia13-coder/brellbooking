@@ -2,8 +2,13 @@ packages:
   - "apps/*"
   - "packages/*"
 
-# pnpm 11+ build-script allowlist. Only esbuild is permitted to run.
-# @scarf/scarf telemetry install script is explicitly denied.
+# pnpm 12 build-script allowlist. Permit only native/compiler tooling required by the app.
+# Prisma generates its platform client/engines and argon2 builds its native password-hashing binding.
+# @scarf/scarf telemetry install script remains explicitly denied.
 allowBuilds:
   esbuild: true
+  '@prisma/client': true
+  '@prisma/engines': true
+  argon2: true
+  prisma: true
   '@scarf/scarf': false
