@@ -44,7 +44,22 @@ Recommended object key namespaces:
 
 Never let the client choose arbitrary bucket names or arbitrary storage keys. The API should create scoped upload intents and validate owner, file type, size and destination.
 
-## 3. Cloudflare account and domains
+## 3. Brand and domain checks
+
+Cloudflare Registrar availability check was run for these candidate domains on 26 December 2026:
+
+| Domain | Registrar availability response | Registration price | Renewal price |
+|---|---|---:|---:|
+| brellbook.com | Registrable (standard tier) | USD 11.17 | USD 11.17 |
+| brellbook.app | Registrable (standard tier) | USD 8.20 | USD 14.20 |
+| brellbook.net | Registrable (standard tier) | USD 11.86 | USD 11.86 |
+| brellbook.co | Registrable (standard tier) | USD 30.00 | USD 30.00 |
+
+These are the prices returned by Cloudflare Registrar at check time. Availability and prices can change; checkout is the final confirmation. No domain was purchased or registered. Recommended first choice for consideration: brellbook.com, subject to the owner's approval and legal name/trademark review.
+
+A public web search also surfaced a similarly spelled UK company, BREBOOK SOFTWARE LIMITED, described as software development (https://find-and-update.company-information.service.gov.uk/company/12354704). This is not evidence of a conflict or infringement, but it is a reason to complete a professional trademark/name clearance for target markets before final brand launch.
+
+## 4. Cloudflare account and DNS
 
 Cloudflare connection is authenticated to the user's account. At Phase 00 inspection time, the account has no DNS zones configured. Therefore:
 - No DNS records or custom hostnames have been changed.
@@ -62,7 +77,7 @@ A final BrellBook domain is required before configuring:
 
 Do not create a DNS zone or modify registrar nameservers until the user supplies/chooses the domain and confirms ownership.
 
-## 4. Cloudflare products
+## 5. Cloudflare products
 
 - R2: object storage for uploads and media; use environment-separated buckets.
 - DNS: authoritative DNS after the final domain is confirmed.
@@ -71,7 +86,7 @@ Do not create a DNS zone or modify registrar nameservers until the user supplies
 - Workers: use only for a concrete edge need (e.g. controlled redirects, image/media delivery or lightweight edge routing). Do not deploy a Worker without source code, configuration and an environment-specific validation step.
 - Workers for SaaS: consider later only if custom hostname volume and certificate/routing requirements justify it.
 
-## 5. Environment separation
+## 6. Environment separation
 
 | Resource | Preview | Production |
 |---|---|---|
@@ -85,9 +100,10 @@ Do not create a DNS zone or modify registrar nameservers until the user supplies
 
 Never share merchant live credentials, app signing keys or production database URLs with preview.
 
-## 6. Pending setup
+## 7. Pending setup
 
-- Final domain name and registrar ownership.
+- Owner selects and registers the final domain.
+- Domain is added to Cloudflare and DNS ownership is verified.
 - Web hosting choice and its GitHub integration.
 - API hosting/runtime decision based on selected backend deployment target.
 - Environment-specific secrets and connection strings.
