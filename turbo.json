@@ -1,1 +1,65 @@
-{"$schema":"https://turborepo.dev/schema.json","tasks":{"dev":{"cache":false,"persistent":true},"build":{"dependsOn":["^build"],"outputs":[".next/**","dist/**","build/**","!.next/cache/**"]},"lint":{"dependsOn":["^lint"]},"typecheck":{"dependsOn":["^typecheck"]},"test":{"dependsOn":["^build"],"outputs":["coverage/**"]},"clean":{"cache":false}}}
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "PORT",
+    "CORS_ORIGINS",
+    "DATABASE_URL",
+    "DIRECT_URL",
+    "REDIS_URL",
+    "JWT_ACCESS_SECRET",
+    "REFRESH_TOKEN_PEPPER",
+    "OTP_PEPPER",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_IOS_CLIENT_ID",
+    "GOOGLE_ANDROID_CLIENT_ID",
+    "GOOGLE_REDIRECT_URI",
+    "WEB_APP_URL",
+    "RESEND_API_KEY",
+    "MAIL_FROM",
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET_NAME",
+    "R2_PUBLIC_BASE_URL"
+  ],
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        ".next/**",
+        "dist/**",
+        "build/**",
+        "!.next/cache/**"
+      ]
+    },
+    "lint": {
+      "dependsOn": [
+        "^lint"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^typecheck"
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "coverage/**"
+      ]
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}

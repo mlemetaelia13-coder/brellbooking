@@ -71,7 +71,7 @@ export class BusinessService {
       update: input,
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_PROFILE_UPDATED", metadata: { displayName: profile.displayName },
     });
     return profile;
@@ -99,7 +99,7 @@ export class BusinessService {
       data: { organizationId: tenant.id, ...input },
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_BRANCH_CREATED", metadata: { locationId: location.id, slug: location.slug },
     });
     return location;
@@ -118,7 +118,7 @@ export class BusinessService {
     });
     if (updated.count !== 1) throw new NotFoundException("Branch was not found.");
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_BRANCH_UPDATED", metadata: { locationId: id },
     });
     return this.prisma.businessLocation.findUnique({ where: { id } });
@@ -149,7 +149,7 @@ export class BusinessService {
       data: { organizationId: tenant.id, ...input, price: input.price },
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_SERVICE_CREATED", metadata: { serviceId: service.id, currency: service.currency },
     });
     return service;
@@ -179,7 +179,7 @@ export class BusinessService {
       data: { organizationId: tenant.id, ...input },
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_STAFF_CREATED", metadata: { staffProfileId: member.id, locationId: member.locationId },
     });
     return member;
@@ -220,7 +220,7 @@ export class BusinessService {
       });
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_WORKING_HOURS_UPDATED", metadata: { locationId },
     });
     return rows;
@@ -250,7 +250,7 @@ export class BusinessService {
       data: { organizationId: tenant.id, ...input },
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_RESOURCE_CREATED", metadata: { resourceId: resource.id },
     });
     return resource;
@@ -273,7 +273,7 @@ export class BusinessService {
       update: input,
     });
     await this.audit.record({
-      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress,
+      actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
       action: "BUSINESS_POLICY_UPDATED", metadata: { policyId: policy.id },
     });
     return policy;
