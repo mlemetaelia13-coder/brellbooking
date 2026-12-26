@@ -4,7 +4,8 @@ import {
   Inject,
   Injectable,
   NotFoundException,
-  TooManyRequestsException,
+  HttpException,
+  HttpStatus,
   UnauthorizedException,
   ServiceUnavailableException,
 } from "@nestjs/common";
@@ -104,7 +105,7 @@ export class AuthService {
     );
 
     if (!bucket || bucket.count > maximum) {
-      throw new TooManyRequestsException("Too many attempts. Try again later.");
+      throw new HttpException("Too many attempts. Try again later.", HttpStatus.TOO_MANY_REQUESTS);
     }
   }
 

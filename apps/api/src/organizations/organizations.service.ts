@@ -160,7 +160,7 @@ export class OrganizationsService {
       actorUserId,
       organizationId,
       action: "ORG_MEMBER_INVITED",
-      ipAddress,
+      ipAddress: ipAddress ?? null,
       metadata: { inviteId: invite.id, role: input.role, invitedEmail: invite.invitedEmail },
     });
     await this.invitationDelivery.sendInvite({
@@ -295,7 +295,7 @@ export class OrganizationsService {
       actorUserId,
       organizationId: agencyId,
       action: "AGENCY_LINK_REQUESTED",
-      ipAddress,
+      ipAddress: ipAddress ?? null,
       metadata: { clientOrgId, delegatedPermissions },
     });
     return { ...access, message: "Client approval is required before agency access becomes active." };
@@ -326,7 +326,7 @@ export class OrganizationsService {
       actorUserId,
       organizationId: clientOrgId,
       action: "AGENCY_LINKED",
-      ipAddress,
+      ipAddress: ipAddress ?? null,
       metadata: { agencyOrgId, delegatedPermissions: access.delegatedPermissions },
     });
     return updated;
@@ -405,7 +405,7 @@ export class OrganizationsService {
       actorUserId,
       organizationId,
       action: "AGENCY_ACCESS_REVOKED",
-      ipAddress,
+      ipAddress: ipAddress ?? null,
       metadata: { agencyOrgId },
     });
     return updated;

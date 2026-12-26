@@ -119,7 +119,7 @@ export class TenantIsolationGuard implements CanActivate {
     if (
       agencyAccess &&
       agencyRole &&
-      [OrganizationRole.OWNER, OrganizationRole.ADMIN].includes(agencyRole)
+      (agencyRole === OrganizationRole.OWNER || agencyRole === OrganizationRole.ADMIN)
     ) {
       request.tenant = {
         id: agencyAccess.clientOrg.id,
