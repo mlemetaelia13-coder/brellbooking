@@ -59,6 +59,15 @@ export class BookingsService {
     if (query.staffProfileId && !organization.staffProfiles.some((item) => item.id === query.staffProfileId && (!item.locationId || item.locationId === location.id))) {
       throw new NotFoundException("Specialist is unavailable at this branch.");
     }
+    if (!query.staffProfileId) {
+      const eligibleStaff = organization.staffProfiles.filter((item) => !item.locationId || item.locationId === location.id);
+      if (eligibleStaff.length) {
+        const results = await Promise.all(eligibleStaff.map((person) => this.getAvailability(slug, { ...query, staffProfileId: person.id })));
+        const unique = new Map<string, { startAt: string; endAt: string }>();
+        for (const result of results) for (const slot of result.slots) unique.set(slot.startAt, slot);
+        return { date: query.date, timezone: location.timezone || organization.businessProfile!.timezone, slots: [...unique.values()].sort((a, b) => a.startAt.localeCompare(b.startAt)) };
+      }
+    }
 
     const dayOfWeek = dateProbe.getUTCDay();
     let hours = query.staffProfileId
@@ -190,6 +199,7 @@ export class BookingsService {
         data: {
           customerName: input.customerName, customerEmail: input.customerEmail.toLowerCase(),
           customerPhone: input.customerPhone, notes: input.notes, paymentRequired, status: nextStatus,
+          passCode: nextStatus === "CONFIRMED" ? booking.bookingReference : null,
           holdExpiresAt: paymentRequired ? new Date(Date.now() + HOLD_DURATION_MS) : null,
         },
       });
@@ -202,11 +212,11 @@ export class BookingsService {
   }
 
   async markPaymentCompleted(bookingId: string, transactionId: string, providerData: Record<string, unknown>) {
-    await this.prisma.$transaction(async (tx) => {
+    const completedNow = await this.prisma.$transaction(async (tx) => {
       const booking = await tx.booking.findUnique({ where: { id: bookingId } });
       if (!booking) throw new NotFoundException("Booking associated with this payment was not found.");
       const transaction = await tx.paymentTransaction.findUnique({ where: { id: transactionId } });
-      if (!transaction || transaction.status === "COMPLETED") return;
+      if (!transaction || transaction.status === "COMPLETED") return false;
       await tx.paymentTransaction.update({
         where: { id: transactionId },
         data: {
@@ -224,7 +234,9 @@ export class BookingsService {
         await tx.bookingAllocation.updateMany({ where: { bookingId }, data: { status: target, expiresAt: null } });
         await tx.bookingStatusLog.create({ data: { bookingId, fromStatus: booking.status, toStatus: target, actorType: "PAYMENT" } });
       }
+      return true;
     });
+    if (!completedNow) return;
     const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
     if (booking) await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", { passCode: booking.passCode });
   }
@@ -252,7 +264,7 @@ export class BookingsService {
   async confirmBooking(tenant: TenantContext, id: string, userId: string) {
     this.assertTenant(tenant);
     const booking = await this.getTenantBooking(tenant, id);
-    if (!["HELD", "PENDING_APPROVAL"].includes(booking.status)) throw new ConflictException("This booking cannot be confirmed from its current state. Payment must be completed first when a deposit is required.");
+    if (!["PENDING_APPROVAL"].includes(booking.status)) throw new ConflictException("This booking cannot be confirmed from its current state. Payment must be completed first when a deposit is required.");
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.booking.update({ where: { id }, data: { status: "CONFIRMED", holdExpiresAt: null, passCode: booking.bookingReference } });
       await tx.bookingAllocation.updateMany({ where: { bookingId: id }, data: { status: "CONFIRMED", expiresAt: null } });

@@ -46,7 +46,7 @@ export function generateAvailabilitySlots(input: SlotGeneratorInput) {
   const latest = now.getTime() + (input.maxAdvanceDays ?? 60) * 86_400_000;
   const slots: Array<{ startAt: string; endAt: string; available: boolean }> = [];
 
-  for (let minute = dayStart; minute + duration + after <= dayEnd; minute += step) {
+  for (let minute = dayStart + before; minute + duration + after <= dayEnd; minute += step) {
     const startLabel = String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
     const endMinute = minute + duration;
     const endLabel = String(Math.floor(endMinute / 60)).padStart(2, "0") + ":" + String(endMinute % 60).padStart(2, "0");

@@ -75,6 +75,8 @@ export class BreakPeriodsController {
 export class PesapalController {
   constructor(@Inject(PesapalService) private readonly pesapal: PesapalService) {}
   @Post("register-ipn")
+  @UseGuards(AccessTokenGuard, TenantIsolationGuard, PermissionsGuard)
+  @RequirePermissions("ORG_SETTINGS_MANAGE")
   registerIpn() { return this.pesapal.registerIpn(); }
   @Post("initiate")
   initiate(@Body() body: PesapalInitiateDto) { return this.pesapal.initiate(body.bookingId, body.callbackUrl); }

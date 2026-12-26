@@ -179,6 +179,7 @@ model Organization {
   bookings Booking[]
   bookingAllocations BookingAllocation[]
   photos BusinessPhoto[]
+  reviews CustomerReview[]
   policy BusinessPolicy?
 
   @@index([ownerId])
