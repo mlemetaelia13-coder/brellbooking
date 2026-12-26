@@ -103,6 +103,10 @@ export class LogoutDto {
 }
 
 export class GoogleTokenDto {
+  @IsString()
+  @Length(32, 128)
+  nonce!: string;
+
   @IsOptional()
   @IsIn(["CUSTOMER", "BUSINESS_OPERATOR"])
   accountType?: "CUSTOMER" | "BUSINESS_OPERATOR";

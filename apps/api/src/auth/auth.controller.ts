@@ -96,16 +96,17 @@ export class AuthController {
     @Res() response: Response,
   ): Promise<void> {
     const state = randomBytes(32).toString("base64url");
+    const nonce = randomBytes(32).toString("base64url");
     const accountType = accountTypeInput === "BUSINESS_OPERATOR" ? "BUSINESS_OPERATOR" : "CUSTOMER";
     const secure = process.env.NODE_ENV === "production";
-    response.cookie("bb_oauth_state", `${state}.${accountType}`, {
+    response.cookie("bb_oauth_state", `${state}.${accountType}.${nonce}`, {
       httpOnly: true,
       secure,
       sameSite: "lax",
       path: "/api/auth/google/callback",
       maxAge: 10 * 60 * 1000,
     });
-    const url = await this.auth.googleAuthorizationUrl(state);
+    const url = await this.auth.googleAuthorizationUrl(state, nonce);
     response.redirect(url);
   }
 
@@ -118,12 +119,13 @@ export class AuthController {
   ): Promise<void> {
     const expected = cookieValue(request, "bb_oauth_state");
     response.clearCookie("bb_oauth_state", { path: "/api/auth/google/callback" });
-    const [expectedState, selectedAccountType] = expected?.split(".") ?? [];
+    const [expectedState, selectedAccountType, expectedNonce] = expected?.split(".") ?? [];
     if (!code || !equalState(expectedState, state)) {
       throw new BadRequestException("Google OAuth state validation failed.");
     }
     const accountType = selectedAccountType === "BUSINESS_OPERATOR" ? "BUSINESS_OPERATOR" : "CUSTOMER";
-    const bundle = await this.auth.loginWithGoogleCode(code, requestMeta(request), accountType);
+    if (!expectedNonce) throw new BadRequestException("Google OAuth nonce is missing.");
+    const bundle = await this.auth.loginWithGoogleCode(code, requestMeta(request), accountType, expectedNonce);
     this.writeSessionCookies(response, bundle);
     const destination = process.env.WEB_APP_URL || "http://localhost:3000";
     response.redirect(new URL("/workspace", destination).toString());
@@ -135,7 +137,7 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const bundle = await this.auth.loginWithGoogleIdToken(body.idToken, requestMeta(request), body.accountType);
+    const bundle = await this.auth.loginWithGoogleIdToken(body.idToken, requestMeta(request), body.accountType, body.nonce);
     return this.respondWithSession(bundle, body.platform, response);
   }
 

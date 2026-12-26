@@ -408,6 +408,7 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
       sub: "google-subject-123",
       email: user.email,
       email_verified: true,
+      nonce: "test-google-nonce-123456789012345678901234567890",
       name: "Verified Google User",
       picture: "https://images.example.test/avatar.png",
     };
@@ -417,6 +418,7 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
 
     const result = await request(server).post("/api/auth/google/token").send({
       idToken: "mock-google-id-token-value-with-minimum-thirty-two-characters",
+      nonce: "test-google-nonce-123456789012345678901234567890",
       accountType: "BUSINESS_OPERATOR",
       platform: "mobile",
     }).expect(201);

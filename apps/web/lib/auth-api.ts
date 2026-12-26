@@ -25,10 +25,21 @@ export async function authPost<T>(
 }
 
 export async function authGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE}/api/${path.replace(/^\//, "")}`, {
+  const url = `${API_BASE}/api/${path.replace(/^\//, "")}`;
+  const send = () => fetch(url, {
     credentials: "include",
     cache: "no-store",
   });
+  let response = await send();
+  if (response.status === 401) {
+    const refreshed = await fetch(`${API_BASE}/api/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "web" }),
+    }).catch(() => null);
+    if (refreshed?.ok) response = await send();
+  }
   const result = (await response.json().catch(() => ({}))) as T & ApiErrorBody;
   if (!response.ok) {
     const message = Array.isArray(result.message)

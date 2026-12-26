@@ -20,6 +20,31 @@ export const envSchema = z.object({
   WEB_APP_URL: z.string().url().default("http://localhost:3000"),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+}).superRefine((value, context) => {
+  if (value.NODE_ENV !== "production") return;
+  const required: Array<keyof typeof value> = [
+    "DATABASE_URL",
+    "DIRECT_URL",
+    "JWT_ACCESS_SECRET",
+    "REFRESH_TOKEN_PEPPER",
+    "OTP_PEPPER",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_IOS_CLIENT_ID",
+    "GOOGLE_ANDROID_CLIENT_ID",
+    "GOOGLE_REDIRECT_URI",
+    "RESEND_API_KEY",
+    "MAIL_FROM",
+  ];
+  for (const field of required) {
+    if (!value[field]) {
+      context.addIssue({
+        code: "custom",
+        path: [field],
+        message: "This setting is required in production.",
+      });
+    }
+  }
 });
 
 export type ApiEnvironment = z.infer<typeof envSchema>;

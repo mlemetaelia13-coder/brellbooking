@@ -67,12 +67,27 @@ async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 export async function authPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const response = await fetch(`${API_BASE}/api/${path.replace(/^\//, "")}`, {
+  const endpoint = path.replace(/^\//, "");
+  const requiresAuth = endpoint.startsWith("organizations/") || endpoint === "auth/me";
+
+  if (requiresAuth && Platform.OS !== "web" && !accessToken) {
+    await refreshSession();
+  }
+
+  const send = () => fetch(`${API_BASE}/api/${endpoint}`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(requiresAuth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
     body: JSON.stringify(body),
   });
+
+  let response = await send();
+  if (requiresAuth && Platform.OS !== "web" && response.status === 401 && await refreshSession()) {
+    response = await send();
+  }
   return parseResponse<T>(response);
 }
 
@@ -85,11 +100,16 @@ async function refreshSession(): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken, platform: "mobile" }),
     });
+    if (response.status === 401) {
+      await clearAuthSession();
+      return false;
+    }
+    if (!response.ok) return false;
     const session = await parseResponse<AuthResult>(response);
     await storeAuthSession(session);
     return true;
   } catch {
-    await clearAuthSession();
+    // Keep the refresh token during transient network/server errors.
     return false;
   }
 }
@@ -101,6 +121,7 @@ export async function authGet<T>(path: string): Promise<T> {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
 
+  if (Platform.OS !== "web" && !accessToken) await refreshSession();
   let response = await send(accessToken);
   if (response.status === 401 && Platform.OS !== "web" && await refreshSession()) {
     response = await send(accessToken);

@@ -352,16 +352,16 @@ export class AuthService {
   async resendOtp(emailInput: string, meta: RequestMeta): Promise<{ status: "OTP_SENT"; expiresInSeconds: number }> {
     this.prisma.assertConfigured();
     const email = this.normalizeEmail(emailInput);
+
+    // Apply the same cooldown to unknown, verified and unverified addresses to avoid account enumeration.
+    await this.throttle(`otp-resend-cooldown:${email}`, 1, OTP_RESEND_COOLDOWN_MS);
+    await this.throttle(`otp-resend-hourly:${email}:${meta.ipAddress ?? "unknown"}`, 5, 60 * 60 * 1000);
+
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) throw new NotFoundException("No account was found for this email.");
-    const last = await this.prisma.verificationToken.findFirst({
-      where: { userId: user.id, type: VerificationType.EMAIL_VERIFY },
-      orderBy: { createdAt: "desc" },
-    });
-    if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
-      throw new TooManyRequestsException("Please wait 60 seconds before requesting another code.");
+    if (!user || user.emailVerifiedAt) {
+      return { status: "OTP_SENT", expiresInSeconds: 600 };
     }
-    await this.throttle(`otp-resend:${email}:${meta.ipAddress ?? "unknown"}`, 5, 60 * 60 * 1000);
+
     await this.issueOtp(user, VerificationType.EMAIL_VERIFY, meta);
     return { status: "OTP_SENT", expiresInSeconds: 600 };
   }
@@ -393,7 +393,7 @@ export class AuthService {
     return new OAuth2Client(clientId, clientSecret, redirectUri);
   }
 
-  async googleAuthorizationUrl(state: string): Promise<string> {
+  async googleAuthorizationUrl(state: string, nonce: string): Promise<string> {
     const client = await this.googleClient();
     return client.generateAuthUrl({
       access_type: "offline",
@@ -401,17 +401,28 @@ export class AuthService {
       prompt: "select_account",
       scope: ["openid", "email", "profile"],
       state,
+      nonce,
     });
   }
 
-  async loginWithGoogleCode(code: string, meta: RequestMeta, accountType?: "CUSTOMER" | "BUSINESS_OPERATOR"): Promise<AuthBundle> {
+  async loginWithGoogleCode(
+    code: string,
+    meta: RequestMeta,
+    accountType: "CUSTOMER" | "BUSINESS_OPERATOR" | undefined,
+    expectedNonce: string,
+  ): Promise<AuthBundle> {
     const client = await this.googleClient();
     const tokens = await client.getToken(code);
     if (!tokens.tokens.id_token) throw new UnauthorizedException("Google did not return an ID token.");
-    return this.loginWithGoogleIdToken(tokens.tokens.id_token, meta, accountType);
+    return this.loginWithGoogleIdToken(tokens.tokens.id_token, meta, accountType, expectedNonce);
   }
 
-  async loginWithGoogleIdToken(idToken: string, meta: RequestMeta, accountType?: "CUSTOMER" | "BUSINESS_OPERATOR"): Promise<AuthBundle> {
+  async loginWithGoogleIdToken(
+    idToken: string,
+    meta: RequestMeta,
+    accountType: "CUSTOMER" | "BUSINESS_OPERATOR" | undefined,
+    expectedNonce: string,
+  ): Promise<AuthBundle> {
     this.prisma.assertConfigured();
     const clientIds = [
       this.config.get<string>("GOOGLE_CLIENT_ID"),
@@ -428,6 +439,14 @@ export class AuthService {
     }
     if (!payload?.sub || !payload.email || payload.email_verified !== true) {
       throw new UnauthorizedException("A verified Google account is required.");
+    }
+    const actualNonce = typeof payload.nonce === "string" ? Buffer.from(payload.nonce) : Buffer.alloc(0);
+    const expectedNonceBuffer = Buffer.from(expectedNonce);
+    if (
+      actualNonce.length !== expectedNonceBuffer.length ||
+      !timingSafeEqual(actualNonce, expectedNonceBuffer)
+    ) {
+      throw new UnauthorizedException("Google sign-in nonce validation failed.");
     }
     const email = this.normalizeEmail(payload.email);
     const user = await this.prisma.$transaction(async (tx) => {

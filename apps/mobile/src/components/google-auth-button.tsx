@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text } from "react-native";
 import * as AuthSession from "expo-auth-session";
+import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { authPost, storeAuthSession, type AuthResult } from "../auth/auth-client";
 
@@ -22,7 +23,18 @@ export function GoogleAuthButton({
   label: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [nonce, setNonce] = useState("");
   const successRef = useRef(onSuccess);
+  useEffect(() => {
+    let active = true;
+    void Crypto.getRandomBytesAsync(32).then((bytes) => {
+      const value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (active) setNonce(value);
+    }).catch(() => {
+      if (active) errorRef.current("Unable to generate a secure Google sign-in nonce.");
+    });
+    return () => { active = false; };
+  }, []);
   const errorRef = useRef(onError);
   successRef.current = onSuccess;
   errorRef.current = onError;
@@ -40,7 +52,7 @@ export function GoogleAuthButton({
       redirectUri,
       responseType: AuthSession.ResponseType.IdToken,
       scopes: ["openid", "email", "profile"],
-      extraParams: { prompt: "select_account" },
+      extraParams: { prompt: "select_account", nonce },
     },
     discovery,
   );
@@ -58,6 +70,7 @@ export function GoogleAuthButton({
       try {
         const session = await authPost<AuthResult>("auth/google/token", {
           idToken,
+          nonce,
           accountType,
           platform: "mobile",
         });
@@ -76,7 +89,7 @@ export function GoogleAuthButton({
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={!request || busy}
+      disabled={!request || !nonce || busy}
       onPress={async () => {
         onError("");
         setBusy(true);
@@ -88,7 +101,7 @@ export function GoogleAuthButton({
           setBusy(false);
         }
       }}
-      style={({ pressed }) => [styles.button, pressed ? styles.pressed : null, (!request || busy) ? styles.disabled : null]}
+      style={({ pressed }) => [styles.button, pressed ? styles.pressed : null, (!request || !nonce || busy) ? styles.disabled : null]}
     >
       {busy ? <ActivityIndicator size="small" color="#0D9488" /> : <Text style={styles.google}>G</Text>}
       <Text style={styles.label}>{busy ? "Connecting…" : label}</Text>
