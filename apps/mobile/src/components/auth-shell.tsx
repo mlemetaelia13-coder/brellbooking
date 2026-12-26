@@ -76,6 +76,6 @@ const styles = StyleSheet.create({
   title: { marginTop: 10, textAlign: "center", fontSize: 25, lineHeight: 32, fontFamily: "Manrope_800ExtraBold", letterSpacing: -0.8 },
   subtitle: { marginTop: 7, textAlign: "center", fontSize: 12, lineHeight: 18, fontFamily: "Manrope_400Regular" },
   cardFrame: { width: "100%", maxWidth: 440, alignSelf: "center", borderRadius: 21, borderWidth: 1, overflow: "hidden" },
-  cardBackdrop: { ...StyleSheet.absoluteFillObject },
+  cardBackdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   cardContent: { padding: 20 },
 });
