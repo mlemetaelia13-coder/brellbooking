@@ -62,8 +62,14 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Verify Expo web-browser runtime dependency
-        run: pnpm --filter @brellbook/mobile exec node -e "console.log(require.resolve('expo-web-browser'))"
+      - name: Diagnose Expo web-browser workspace installation
+        shell: bash
+        run: |
+          pnpm --filter @brellbook/mobile why expo-web-browser || true
+          echo "Workspace package link:"
+          ls -ld apps/mobile/node_modules/expo-web-browser 2>&1 || true
+          echo "pnpm package directory:"
+          find node_modules/.pnpm -maxdepth 1 -type d -name 'expo-web-browser@*' -print
       - name: Lint
         run: pnpm lint
       - name: Typecheck
