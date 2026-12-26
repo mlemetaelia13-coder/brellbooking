@@ -1,0 +1,99 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import type { Request } from "express";
+import { AccessTokenGuard, type AuthenticatedRequest } from "../auth/access-token.guard.js";
+import { CurrentUser } from "../auth/current-user.decorator.js";
+import type { AccessTokenPayload } from "../auth/auth.types.js";
+import { OrganizationsService } from "./organizations.service.js";
+import { CreateOrganizationDto, InviteMemberDto, LinkAgencyClientDto } from "./organizations.dto.js";
+import { CurrentTenant } from "./current-tenant.decorator.js";
+import { TenantIsolationGuard } from "./tenant-isolation.guard.js";
+import { PermissionsGuard } from "./permissions.guard.js";
+import { RequirePermissions } from "./require-permissions.decorator.js";
+import type { TenantContext } from "./organization.types.js";
+
+@Controller("organizations")
+@UseGuards(AccessTokenGuard)
+export class OrganizationsController {
+  constructor(private readonly organizations: OrganizationsService) {}
+
+  @Post()
+  create(
+    @CurrentUser() user: AccessTokenPayload,
+    @Body() body: CreateOrganizationDto,
+    @Req() request: Request,
+  ) {
+    return this.organizations.create(user.sub, body, request.ip);
+  }
+
+  @Get("mine")
+  mine(@CurrentUser() user: AccessTokenPayload) {
+    return this.organizations.mine(user.sub);
+  }
+
+  @Post(":orgId/members/invite")
+  @UseGuards(TenantIsolationGuard, PermissionsGuard)
+  @RequirePermissions("ORG_MEMBERS_INVITE")
+  invite(
+    @Param("orgId") orgId: string,
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Body() body: InviteMemberDto,
+    @Req() request: Request,
+  ) {
+    return this.organizations.inviteMember(tenant, user.sub, orgId, body, request.ip);
+  }
+
+  @Post(":agencyId/clients/link")
+  @UseGuards(TenantIsolationGuard, PermissionsGuard)
+  @RequirePermissions("ORG_READ")
+  linkClient(
+    @Param("agencyId") agencyId: string,
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Body() body: LinkAgencyClientDto,
+    @Req() request: Request,
+  ) {
+    return this.organizations.requestAgencyClientLink(
+      tenant,
+      user.sub,
+      agencyId,
+      body.clientOrgId,
+      body.delegatedPermissions,
+      request.ip,
+    );
+  }
+
+  @Post(":clientOrgId/agencies/:agencyOrgId/approve")
+  @UseGuards(TenantIsolationGuard, PermissionsGuard)
+  @RequirePermissions("ORG_SETTINGS_MANAGE")
+  approveAgencyLink(
+    @Param("clientOrgId") clientOrgId: string,
+    @Param("agencyOrgId") agencyOrgId: string,
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Req() request: Request,
+  ) {
+    return this.organizations.approveAgencyLink(tenant, user.sub, clientOrgId, agencyOrgId, request.ip);
+  }
+
+  @Post(":clientOrgId/agencies/:agencyOrgId/revoke")
+  @UseGuards(TenantIsolationGuard, PermissionsGuard)
+  @RequirePermissions("ORG_SETTINGS_MANAGE")
+  revokeAgencyLink(
+    @Param("clientOrgId") clientOrgId: string,
+    @Param("agencyOrgId") agencyOrgId: string,
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Req() request: Request,
+  ) {
+    return this.organizations.revokeAgencyLink(tenant, user.sub, clientOrgId, agencyOrgId, request.ip);
+  }
+}

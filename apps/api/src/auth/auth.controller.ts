@@ -23,7 +23,7 @@ import {
   VerifyEmailDto,
 } from "./auth.dto.js";
 import { AuthService } from "./auth.service.js";
-import { AccessTokenGuard, type AuthenticatedRequest } from "./access-token.guard.js";
+import { AccessTokenGuard } from "./access-token.guard.js";
 import { CurrentUser } from "./current-user.decorator.js";
 import type { AccessTokenPayload, AuthBundle, RequestMeta } from "./auth.types.js";
 

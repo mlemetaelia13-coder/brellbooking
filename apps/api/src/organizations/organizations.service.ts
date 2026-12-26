@@ -1,0 +1,277 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { AgencyAccessStatus, OrganizationRole, OrganizationType, Prisma } from "@prisma/client";
+import { createHmac, randomBytes } from "node:crypto";
+import { PrismaService } from "../prisma/prisma.service.js";
+import { AuditLogService } from "../audit/audit-log.service.js";
+import type { TenantContext } from "./organization.types.js";
+
+const DELEGABLE_PERMISSIONS = new Set([
+  "BOOKINGS_READ",
+  "MANAGE_BOOKINGS",
+  "EDIT_SERVICES",
+  "VIEW_FINANCE",
+]);
+
+@Injectable()
+export class OrganizationsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  async create(
+    userId: string,
+    input: { name: string; slug: string; type: "BUSINESS" | "AGENCY" },
+    ipAddress?: string | null,
+  ) {
+    this.prisma.assertConfigured();
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException("User was not found.");
+    if (user.accountType !== "BUSINESS_OPERATOR") {
+      throw new ForbiddenException("Switch to a Business / Agency account before creating a workspace.");
+    }
+
+    try {
+      const organization = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.organization.create({
+          data: {
+            name: input.name.trim(),
+            slug: input.slug.toLowerCase(),
+            type: input.type as OrganizationType,
+            ownerId: userId,
+          },
+        });
+        await tx.organizationMember.create({
+          data: {
+            userId,
+            organizationId: created.id,
+            role: OrganizationRole.OWNER,
+            status: "ACTIVE",
+          },
+        });
+        await tx.securityAuditLog.create({
+          data: {
+            actorUserId: userId,
+            organizationId: created.id,
+            action: "ORG_CREATED",
+            ipAddress: ipAddress ?? null,
+            metadata: { type: input.type, slug: created.slug },
+          },
+        });
+        return created;
+      });
+      return organization;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("That workspace URL is already in use.");
+      }
+      throw error;
+    }
+  }
+
+  async mine(userId: string) {
+    this.prisma.assertConfigured();
+    const [memberships, agencyAccess] = await Promise.all([
+      this.prisma.organizationMember.findMany({
+        where: { userId, status: "ACTIVE" },
+        include: { organization: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      this.prisma.agencyClientAccess.findMany({
+        where: {
+          status: "ACTIVE",
+          agencyOrg: {
+            members: {
+              some: {
+                userId,
+                status: "ACTIVE",
+                role: { in: [OrganizationRole.OWNER, OrganizationRole.ADMIN] },
+              },
+            },
+          },
+        },
+        include: { clientOrg: true, agencyOrg: true },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    return {
+      personal: { id: "personal", type: "CUSTOMER", name: "Personal", accessMode: "PERSONAL" },
+      organizations: memberships.map((membership) => ({
+        organization: membership.organization,
+        role: membership.role,
+        branchScope: membership.branchScope,
+        accessMode: "DIRECT" as const,
+      })),
+      agencyManagedClients: agencyAccess.map((access) => ({
+        organization: access.clientOrg,
+        agencyOrganization: access.agencyOrg,
+        delegatedPermissions: access.delegatedPermissions,
+        accessMode: "AGENCY" as const,
+      })),
+    };
+  }
+
+  async inviteMember(
+    tenant: TenantContext,
+    actorUserId: string,
+    organizationId: string,
+    input: { email: string; role: "ADMIN" | "MANAGER" | "STAFF"; branchScope?: string[] },
+    ipAddress?: string | null,
+  ) {
+    this.prisma.assertConfigured();
+    if (tenant.id !== organizationId) throw new ForbiddenException("Workspace route does not match active tenant.");
+    if (tenant.accessMode !== "DIRECT") {
+      throw new ForbiddenException("Agency delegation cannot be used to invite client-organization members.");
+    }
+    if (input.role === "ADMIN" && tenant.role !== "OWNER") {
+      throw new ForbiddenException("Only workspace owners can invite administrators.");
+    }
+    const organization = await this.prisma.organization.findUnique({ where: { id: organizationId } });
+    if (!organization) throw new NotFoundException("Workspace was not found.");
+
+    const rawToken = randomBytes(32).toString("base64url");
+    const pepper = this.config.get<string>("REFRESH_TOKEN_PEPPER");
+    if (!pepper || pepper.length < 32) throw new BadRequestException("REFRESH_TOKEN_PEPPER is not configured.");
+    const tokenHash = createHmac("sha256", pepper).update(rawToken).digest("hex");
+    const invite = await this.prisma.organizationInvite.create({
+      data: {
+        organizationId,
+        invitedEmail: input.email.trim().toLowerCase(),
+        role: input.role as OrganizationRole,
+        branchScope: undefined,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        createdById: actorUserId,
+      },
+    });
+    await this.audit.record({
+      actorUserId,
+      organizationId,
+      action: "ORG_MEMBER_INVITED",
+      ipAddress,
+      metadata: { inviteId: invite.id, role: input.role, invitedEmail: invite.invitedEmail },
+    });
+    const preview = this.config.get<string>("NODE_ENV") === "preview";
+    return {
+      id: invite.id,
+      status: "INVITED",
+      expiresAt: invite.expiresAt,
+      ...(preview ? { previewInviteToken: rawToken } : {}),
+    };
+  }
+
+  async requestAgencyClientLink(
+    tenant: TenantContext,
+    actorUserId: string,
+    agencyId: string,
+    clientOrgId: string,
+    delegatedPermissions: string[],
+    ipAddress?: string | null,
+  ) {
+    this.prisma.assertConfigured();
+    if (tenant.id !== agencyId || tenant.type !== "AGENCY" || tenant.accessMode !== "DIRECT") {
+      throw new ForbiddenException("Only a direct member of the selected agency can link a client.");
+    }
+    const unknown = delegatedPermissions.filter((permission) => !DELEGABLE_PERMISSIONS.has(permission));
+    if (unknown.length > 0) throw new BadRequestException(`Unsupported delegated permissions: ${unknown.join(", ")}`);
+    if (delegatedPermissions.length === 0) throw new BadRequestException("Select at least one delegated permission.");
+
+    const [agency, client] = await Promise.all([
+      this.prisma.organization.findUnique({ where: { id: agencyId } }),
+      this.prisma.organization.findUnique({ where: { id: clientOrgId } }),
+    ]);
+    if (!agency || agency.type !== "AGENCY") throw new BadRequestException("agencyOrgId must reference an AGENCY organization.");
+    if (!client || client.type !== "BUSINESS") throw new BadRequestException("clientOrgId must reference a BUSINESS organization.");
+    if (client.id === agency.id) throw new BadRequestException("An organization cannot be linked to itself.");
+
+    const access = await this.prisma.agencyClientAccess.upsert({
+      where: { agencyOrgId_clientOrgId: { agencyOrgId: agencyId, clientOrgId } },
+      create: {
+        agencyOrgId: agencyId,
+        clientOrgId,
+        delegatedPermissions,
+        status: AgencyAccessStatus.PENDING,
+      },
+      update: {
+        delegatedPermissions,
+        status: AgencyAccessStatus.PENDING,
+      },
+    });
+    await this.audit.record({
+      actorUserId,
+      organizationId: agencyId,
+      action: "AGENCY_LINK_REQUESTED",
+      ipAddress,
+      metadata: { clientOrgId, delegatedPermissions },
+    });
+    return { ...access, message: "Client approval is required before agency access becomes active." };
+  }
+
+  async approveAgencyLink(
+    tenant: TenantContext,
+    actorUserId: string,
+    clientOrgId: string,
+    agencyOrgId: string,
+    ipAddress?: string | null,
+  ) {
+    this.prisma.assertConfigured();
+    if (tenant.id !== clientOrgId || tenant.accessMode !== "DIRECT" || !["OWNER", "ADMIN"].includes(tenant.role)) {
+      throw new ForbiddenException("Only a client organization owner or administrator can approve agency access.");
+    }
+    const access = await this.prisma.agencyClientAccess.findUnique({
+      where: { agencyOrgId_clientOrgId: { agencyOrgId, clientOrgId } },
+    });
+    if (!access || access.status !== AgencyAccessStatus.PENDING) {
+      throw new NotFoundException("Pending agency access request was not found.");
+    }
+    const updated = await this.prisma.agencyClientAccess.update({
+      where: { id: access.id },
+      data: { status: AgencyAccessStatus.ACTIVE },
+    });
+    await this.audit.record({
+      actorUserId,
+      organizationId: clientOrgId,
+      action: "AGENCY_LINKED",
+      ipAddress,
+      metadata: { agencyOrgId, delegatedPermissions: access.delegatedPermissions },
+    });
+    return updated;
+  }
+
+  async revokeAgencyLink(
+    tenant: TenantContext,
+    actorUserId: string,
+    organizationId: string,
+    agencyOrgId: string,
+    ipAddress?: string | null,
+  ) {
+    this.prisma.assertConfigured();
+    if (tenant.id !== organizationId || tenant.accessMode !== "DIRECT" || !["OWNER", "ADMIN"].includes(tenant.role)) {
+      throw new ForbiddenException("Only the client organization owner or administrator can revoke agency access.");
+    }
+    const access = await this.prisma.agencyClientAccess.findUnique({
+      where: { agencyOrgId_clientOrgId: { agencyOrgId, clientOrgId: organizationId } },
+    });
+    if (!access) throw new NotFoundException("Agency access relationship was not found.");
+    const updated = await this.prisma.agencyClientAccess.update({
+      where: { id: access.id },
+      data: { status: AgencyAccessStatus.REVOKED },
+    });
+    await this.audit.record({
+      actorUserId,
+      organizationId,
+      action: "AGENCY_ACCESS_REVOKED",
+      ipAddress,
+      metadata: { agencyOrgId },
+    });
+    return updated;
+  }
+}
