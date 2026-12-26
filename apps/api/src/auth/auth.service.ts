@@ -393,20 +393,24 @@ export class AuthService {
     });
   }
 
-  async loginWithGoogleCode(code: string, meta: RequestMeta): Promise<AuthBundle> {
+  async loginWithGoogleCode(code: string, meta: RequestMeta, accountType?: "CUSTOMER" | "BUSINESS_OPERATOR"): Promise<AuthBundle> {
     const client = await this.googleClient();
     const tokens = await client.getToken(code);
     if (!tokens.tokens.id_token) throw new UnauthorizedException("Google did not return an ID token.");
-    return this.loginWithGoogleIdToken(tokens.tokens.id_token, meta);
+    return this.loginWithGoogleIdToken(tokens.tokens.id_token, meta, accountType);
   }
 
-  async loginWithGoogleIdToken(idToken: string, meta: RequestMeta): Promise<AuthBundle> {
+  async loginWithGoogleIdToken(idToken: string, meta: RequestMeta, accountType?: "CUSTOMER" | "BUSINESS_OPERATOR"): Promise<AuthBundle> {
     this.prisma.assertConfigured();
-    const clientId = this.config.get<string>("GOOGLE_CLIENT_ID");
-    if (!clientId) throw new ServiceUnavailableException("Google OAuth is not configured.");
+    const clientIds = [
+      this.config.get<string>("GOOGLE_CLIENT_ID"),
+      this.config.get<string>("GOOGLE_IOS_CLIENT_ID"),
+      this.config.get<string>("GOOGLE_ANDROID_CLIENT_ID"),
+    ].filter((value): value is string => Boolean(value));
+    if (clientIds.length === 0) throw new ServiceUnavailableException("Google OAuth is not configured.");
     let payload;
     try {
-      const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken, audience: clientId });
+      const ticket = await new OAuth2Client(clientIds[0]).verifyIdToken({ idToken, audience: clientIds });
       payload = ticket.getPayload();
     } catch {
       throw new UnauthorizedException("Google ID token is invalid.");
@@ -456,7 +460,7 @@ export class AuthService {
             googleId: payload!.sub,
             fullName: payload!.name?.slice(0, 120) || email,
             avatarUrl: payload!.picture ?? null,
-            accountType: AccountType.CUSTOMER,
+            accountType: accountType === "BUSINESS_OPERATOR" ? AccountType.BUSINESS_OPERATOR : AccountType.CUSTOMER,
             emailVerifiedAt: new Date(),
           },
         });

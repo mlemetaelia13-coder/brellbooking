@@ -91,10 +91,14 @@ export class AuthController {
   }
 
   @Get("google")
-  async googleStart(@Res() response: Response): Promise<void> {
+  async googleStart(
+    @Query("accountType") accountTypeInput: string | undefined,
+    @Res() response: Response,
+  ): Promise<void> {
     const state = randomBytes(32).toString("base64url");
+    const accountType = accountTypeInput === "BUSINESS_OPERATOR" ? "BUSINESS_OPERATOR" : "CUSTOMER";
     const secure = process.env.NODE_ENV === "production";
-    response.cookie("bb_oauth_state", state, {
+    response.cookie("bb_oauth_state", `${state}.${accountType}`, {
       httpOnly: true,
       secure,
       sameSite: "lax",
@@ -114,10 +118,12 @@ export class AuthController {
   ): Promise<void> {
     const expected = cookieValue(request, "bb_oauth_state");
     response.clearCookie("bb_oauth_state", { path: "/api/auth/google/callback" });
-    if (!code || !equalState(expected, state)) {
+    const [expectedState, selectedAccountType] = expected?.split(".") ?? [];
+    if (!code || !equalState(expectedState, state)) {
       throw new BadRequestException("Google OAuth state validation failed.");
     }
-    const bundle = await this.auth.loginWithGoogleCode(code, requestMeta(request));
+    const accountType = selectedAccountType === "BUSINESS_OPERATOR" ? "BUSINESS_OPERATOR" : "CUSTOMER";
+    const bundle = await this.auth.loginWithGoogleCode(code, requestMeta(request), accountType);
     this.writeSessionCookies(response, bundle);
     const destination = process.env.WEB_APP_URL || "http://localhost:3000";
     response.redirect(new URL("/workspace", destination).toString());
@@ -129,7 +135,7 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const bundle = await this.auth.loginWithGoogleIdToken(body.idToken, requestMeta(request));
+    const bundle = await this.auth.loginWithGoogleIdToken(body.idToken, requestMeta(request), body.accountType);
     return this.respondWithSession(bundle, body.platform, response);
   }
 
