@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { AuthShell } from "../src/components/auth-shell";
@@ -12,7 +13,7 @@ export default function VerifyEmailScreen() {
   const email = Array.isArray(params.email) ? params.email[0] : params.email || "";
   const { theme } = useAppTheme();
   const colors = getMobileTheme(theme).colors;
-  const refs = useRef<Array<TextInput | null>>([]);
+  const refs = useRef<Array<ComponentRef<typeof TextInput> | null>>([]);
   const [digits, setDigits] = useState(["", "", "", "", "", ""]);
   const [remaining, setRemaining] = useState(60);
   const [busy, setBusy] = useState(false);
