@@ -5,7 +5,7 @@ const enabled = Boolean(apiBase);
 
 describe("Brell Spa Preview booking concurrency", () => {
   (enabled ? test : test.skip)("allows one of 20 simultaneous holds for the same therapist and slot", async () => {
-    const base = apiBase!.endsWith("/api") ? apiBase! : apiBase! + "/api";
+    const base = apiBase.endsWith("/api") ? apiBase : apiBase + "/api";
     const businessResponse = await fetch(base + "/public/businesses/brell-spa");
     expect(businessResponse.status).toBe(200);
     const business = await businessResponse.json() as {
