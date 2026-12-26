@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ArrowUpRight, MapPin, ShieldCheck } from "lucide-react-native";
-import { useAppTheme } from "../../../src/theme/theme-provider";
+import { useAppTheme } from "../../src/theme/theme-provider";
 import { getMobileTheme } from "@brellbook/tokens/mobile";
 
 const API_BASE = (process.env.EXPO_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
