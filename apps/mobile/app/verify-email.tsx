@@ -76,7 +76,7 @@ export default function VerifyEmailScreen() {
             accessibilityLabel={`Verification digit ${index + 1}`}
             keyboardType="number-pad"
             textContentType={index === 0 ? "oneTimeCode" : "none"}
-            maxLength={1}
+            maxLength={index === 0 ? 6 : 1}
             value={digit}
             onChangeText={(value) => change(index, value)}
             onKeyPress={({ nativeEvent }) => {

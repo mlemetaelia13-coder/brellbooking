@@ -133,6 +133,8 @@ export async function signOutSession(): Promise<void> {
   const refreshToken = await readRefreshToken();
   try {
     await authPost("auth/logout", refreshToken ? { refreshToken } : {});
+  } catch {
+    // A network failure must not prevent local sign-out.
   } finally {
     await clearAuthSession();
   }
