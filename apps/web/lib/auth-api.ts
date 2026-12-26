@@ -130,3 +130,21 @@ export async function authPatch<T>(path: string, body: Record<string, unknown>):
   }
   return result;
 }
+
+
+export async function authDelete<T>(path: string): Promise<T> {
+  const url = "/api/" + apiPath(path);
+  const generationAtRequest = sessionGeneration;
+  const send = () => fetch(url, { method: "DELETE", credentials: "include", cache: "no-store" });
+  let response = await send();
+  if (response.status === 401) {
+    const refreshed = await refreshSessionForGeneration(generationAtRequest);
+    if (refreshed) response = await send();
+  }
+  const result = (await response.json().catch(() => ({}))) as T & ApiErrorBody;
+  if (!response.ok) {
+    const message = Array.isArray(result.message) ? result.message.join(", ") : result.message || result.error || "Unable to delete this item.";
+    throw new Error(String(message));
+  }
+  return result;
+}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowLeft, ArrowUpRight, MapPin, ShieldCheck, Star } from "lucide-react-native";
+import { ArrowLeft, ArrowUpRight, MapPin, ShieldCheck } from "lucide-react-native";
 import { useAppTheme } from "../../../src/theme/theme-provider";
 import { getMobileTheme } from "@brellbook/tokens/mobile";
 

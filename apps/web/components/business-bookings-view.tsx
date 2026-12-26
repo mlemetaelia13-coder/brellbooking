@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CalendarClock, Check, CircleX, Clock3, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
-import { authGet, authPatch } from "../../../../lib/auth-api";
-import { ThemeToggle } from "../../../../components/theme-toggle";
+import { authGet, authPatch } from "../lib/auth-api";
+import { ThemeToggle } from "./theme-toggle";
 
 type Booking = {
   id: string; bookingReference: string; customerName?: string | null; customerEmail?: string | null; customerPhone?: string | null;
