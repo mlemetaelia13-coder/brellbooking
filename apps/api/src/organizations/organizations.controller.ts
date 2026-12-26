@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { AccessTokenGuard, type AuthenticatedRequest } from "../auth/access-token.guard.js";
+import { AccessTokenGuard } from "../auth/access-token.guard.js";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { AccessTokenPayload } from "../auth/auth.types.js";
 import { OrganizationsService } from "./organizations.service.js";

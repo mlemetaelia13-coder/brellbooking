@@ -29,7 +29,7 @@ import type { AccessTokenPayload, AuthBundle, RequestMeta } from "./auth.types.j
 
 function requestMeta(request: Request): RequestMeta {
   return {
-    userAgent: request.headers["user-agent"] ?? null,
+    userAgent: Array.isArray(request.headers["user-agent"])\n      ? request.headers["user-agent"].join(" ").slice(0, 512)\n      : request.headers["user-agent"] ?? null,
     ipAddress: request.ip ?? request.socket.remoteAddress ?? null,
   };
 }
@@ -89,7 +89,7 @@ export class AuthController {
   }
 
   @Get("google")
-  async googleStart(@Req() request: Request, @Res() response: Response): Promise<void> {
+  async googleStart(@Res() response: Response): Promise<void> {
     const state = randomBytes(32).toString("base64url");
     const secure = process.env.NODE_ENV === "production";
     response.cookie("bb_oauth_state", state, {
