@@ -1,0 +1,24 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="brellbookBgGradient" x1="120" y1="920" x2="904" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#064E4B" />
+      <stop offset="52%" stop-color="#0D9488" />
+      <stop offset="100%" stop-color="#2DD4BF" />
+    </linearGradient>
+    <linearGradient id="symbolGlassHighlight" x1="280" y1="220" x2="740" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="100%" stop-color="#E6FFFA" stop-opacity="0.92" />
+    </linearGradient>
+    <filter id="symbolShadow" x="210" y="170" width="610" height="700" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#042F2E" flood-opacity="0.28" />
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="228" fill="url(#brellbookBgGradient)" />
+  <rect x="4" y="4" width="1016" height="1016" rx="224" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="8" />
+  <g filter="url(#symbolShadow)">
+    <path d="M312 436V312C312 267.817 347.817 232 392 232H556C655.411 232 736 312.589 736 412C736 462.662 715.075 508.436 681.414 541.157C719.242 574.982 744 624.186 744 679C744 781.173 661.173 864 559 864H392C347.817 864 312 828.183 312 784V524" stroke="url(#symbolGlassHighlight)" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M432 628L512 708L668 548" stroke="url(#symbolGlassHighlight)" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M312 456C348 394 408 364 472 364C536 364 596 394 632 456C600 436 566 436 536 456C504 434 440 434 408 456C378 436 344 436 312 456Z" fill="url(#symbolGlassHighlight)" />
+    <path d="M472 332V368" stroke="url(#symbolGlassHighlight)" stroke-width="24" stroke-linecap="round" />
+  </g>
+</svg>

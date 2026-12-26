@@ -1,14 +1,17 @@
-"use client";
+import Image from "next/image";
 
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5" aria-label="BrellBook">
-      <span
+      <Image
+        src="/brand/brellbook-app-icon.svg"
+        alt=""
         aria-hidden="true"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-[11px] bg-brand-ocean text-lg font-extrabold leading-none text-white"
-      >
-        B
-      </span>
+        width={36}
+        height={36}
+        priority
+        className="h-9 w-9 rounded-[10px]"
+      />
       {!compact ? <span className="text-[17px] font-extrabold tracking-[-0.04em]">BrellBook</span> : null}
     </span>
   );
