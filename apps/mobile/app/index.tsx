@@ -7,6 +7,7 @@ import { FloatingLiquidNavPill } from "../src/components/floating-liquid-nav-pil
 import type { NavigationTab } from "../src/components/floating-liquid-nav-pill";
 import { ThemeToggle } from "../src/components/theme-toggle";
 import { AppSymbol } from "../src/components/app-symbol";
+import { BrellBookIcon } from "../src/components/brellbook-icon";
 import { useAppTheme } from "../src/theme/theme-provider";
 
 const categoryItems = [
@@ -43,9 +44,7 @@ export default function HomeScreen() {
     >
       <View style={styles.header}>
         <View style={styles.brandRow}>
-          <View style={styles.brandMark}>
-            <Text style={styles.brandMarkText}>B</Text>
-          </View>
+          <BrellBookIcon size={34} />
           <Text style={[styles.brandName, { color: colors.textPrimary }]}>BrellBook</Text>
         </View>
         <ThemeToggle />
@@ -124,20 +123,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  brandMark: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#0D9488",
-  },
-  brandMarkText: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontFamily: "Manrope_800ExtraBold",
-    lineHeight: 26,
-  },
   brandName: {
     fontSize: 17,
     fontFamily: "Manrope_800ExtraBold",
