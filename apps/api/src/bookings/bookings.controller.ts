@@ -8,5 +8,7 @@ import { TenantIsolationGuard } from "../organizations/tenant-isolation.guard.js
 import { PermissionsGuard } from "../organizations/permissions.guard.js";
 import { RequirePermissions } from "../organizations/require-permissions.decorator.js";
 import { BookingsService } from "./bookings.service.js";
-import type { AvailabilityQueryDto, BookingDeclineDto, BookingRescheduleDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto, PesapalInitiateDto } from "./booking.dto.js";
+// These DTO classes must stay runtime imports so Nest ValidationPipe can read design:paramtypes.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AvailabilityQueryDto, BookingDeclineDto, BookingRescheduleDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto, PesapalInitiateDto } from "./booking.dto.js";
 import { PesapalService } from "../payments/pesapal.service.js";
