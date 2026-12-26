@@ -502,7 +502,7 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
       .expect(403);
 
     await request(server)
-      .post("/api/tenant-probe/finance")
+      .get("/api/tenant-probe/finance")
       .set("Authorization", `Bearer ${login.body.accessToken}`)
       .set("x-organization-id", "not-a-uuid")
       .expect(400);
