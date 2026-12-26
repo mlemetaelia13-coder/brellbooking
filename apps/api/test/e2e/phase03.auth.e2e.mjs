@@ -309,7 +309,7 @@ class TenantProbeController {
   bookings(req) { return { tenant: req.tenant }; }
 }
 Controller("tenant-probe")(TenantProbeController);
-UseGuards(TenantIsolationGuard, PermissionsGuard)(TenantProbeController);
+UseGuards(AccessTokenGuard, TenantIsolationGuard, PermissionsGuard)(TenantProbeController);
 for (const [methodName, route, permission] of [
   ["finance", "finance", "VIEW_FINANCE"],
   ["bookings", "bookings", "MANAGE_BOOKINGS"],

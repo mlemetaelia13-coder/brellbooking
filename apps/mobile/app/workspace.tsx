@@ -38,7 +38,12 @@ export default function WorkspaceScreen() {
     try {
       setData(await authGet<WorkspaceList>("organizations/mine"));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load workspaces.");
+      const message = cause instanceof Error ? cause.message : "Unable to load workspaces.";
+      if (/authentication is required|session is no longer active|unauthorized/i.test(message)) {
+        router.replace("/login");
+        return;
+      }
+      setError(message);
     } finally {
       setLoading(false);
     }

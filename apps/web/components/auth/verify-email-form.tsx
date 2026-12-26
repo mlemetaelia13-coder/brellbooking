@@ -77,7 +77,7 @@ export function VerifyEmailForm() {
     }
   }
 
-  const time = `00:${String(remaining).padStart(2, "0")}`;
+  const time = `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
 
   return (
     <div>

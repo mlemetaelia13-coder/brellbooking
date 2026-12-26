@@ -89,7 +89,7 @@ export default function VerifyEmailScreen() {
       <View style={styles.resendRow}>
         <Text style={{ color: colors.textSecondary, fontSize: 11 }}>↻ </Text>
         {remaining > 0
-          ? <Text style={{ color: colors.textSecondary, fontSize: 11 }}>Resend code in <Text style={{ color: colors.primary, fontWeight: "700" }}>00:{String(remaining).padStart(2, "0")}</Text></Text>
+          ? <Text style={{ color: colors.textSecondary, fontSize: 11 }}>Resend code in <Text style={{ color: colors.primary, fontWeight: "700" }}>{String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}</Text></Text>
           : <Pressable onPress={() => void resend()}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 11 }}>Resend code</Text></Pressable>}
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}

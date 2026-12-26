@@ -35,7 +35,12 @@ export function WorkspaceView() {
       const result = await authGet<WorkspaceList>("organizations/mine");
       setData(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load your workspaces.");
+      const message = cause instanceof Error ? cause.message : "Unable to load your workspaces.";
+      if (/authentication is required|session is no longer active|unauthorized/i.test(message)) {
+        router.replace("/login");
+        return;
+      }
+      setError(message);
     } finally {
       setLoading(false);
     }
