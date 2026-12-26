@@ -40,11 +40,22 @@ export class BookingsService {
     const rating = reviews.length
       ? Number((reviews.reduce((total, review) => total + review.rating, 0) / reviews.length).toFixed(2))
       : null;
+    const profile = organization.businessProfile!;
     return {
-      slug: organization.slug, name: organization.businessProfile!.displayName, profile: organization.businessProfile,
-      locations: organization.locations, services: organization.services, staff: organization.staffProfiles,
-      workingHours: organization.locations.flatMap((location) => location.workingHours), policy: organization.policy,
-      photos: organization.photos, rating: { average: rating, count: reviews.length }, reviews,
+      slug: organization.slug,
+      name: profile.displayName,
+      profile: {
+        displayName: profile.displayName, description: profile.description, category: profile.category,
+        email: profile.email, phone: profile.phone, website: profile.website, logoUrl: profile.logoUrl,
+        coverImageUrl: profile.coverImageUrl, countryCode: profile.countryCode,
+        defaultCurrency: profile.defaultCurrency, timezone: profile.timezone, isVerified: profile.isVerified,
+      },
+      locations: organization.locations.map(({ id, name, slug: branchSlug, addressLine1, addressLine2, city, region, countryCode, timezone, currency, isPrimary }) => ({ id, name, slug: branchSlug, addressLine1, addressLine2, city, region, countryCode, timezone, currency, isPrimary })),
+      services: organization.services,
+      staff: organization.staffProfiles.map(({ id, name, title, bio, avatarUrl, locationId }) => ({ id, name, title, bio, avatarUrl, locationId })),
+      workingHours: organization.locations.flatMap((location) => location.workingHours),
+      policy: organization.policy, photos: organization.photos,
+      rating: { average: rating, count: reviews.length }, reviews,
     };
   }
 
@@ -194,8 +205,8 @@ export class BookingsService {
     const paymentRequired = Boolean(policy?.depositRequired && (policy.depositPercentage ?? 0) > 0);
     const nextStatus = paymentRequired ? "PENDING_PAYMENT" : (policy?.requireApproval ? "PENDING_APPROVAL" : "CONFIRMED");
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.booking.update({
-        where: { id: booking.id },
+      const changed = await tx.booking.updateMany({
+        where: { id: booking.id, organizationId: organization.id, status: "HELD", holdExpiresAt: { gt: new Date() } },
         data: {
           customerName: input.customerName, customerEmail: input.customerEmail.toLowerCase(),
           customerPhone: input.customerPhone, notes: input.notes, paymentRequired, status: nextStatus,
@@ -203,6 +214,8 @@ export class BookingsService {
           holdExpiresAt: paymentRequired ? new Date(Date.now() + HOLD_DURATION_MS) : null,
         },
       });
+      if (changed.count !== 1) throw new ConflictException("This booking hold has already been checked out or expired.");
+      const result = await tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
       await tx.bookingAllocation.updateMany({ where: { bookingId: booking.id }, data: { status: nextStatus, expiresAt: paymentRequired ? result.holdExpiresAt : null } });
       await tx.bookingStatusLog.create({ data: { bookingId: booking.id, fromStatus: "HELD", toStatus: nextStatus, actorType: "CUSTOMER" } });
       return result;
@@ -243,6 +256,12 @@ export class BookingsService {
 
   async listBusinessBookings(tenant: TenantContext, filters: { status?: string; locationId?: string; staffProfileId?: string; from?: string; to?: string }) {
     this.assertTenant(tenant);
+    if (filters.locationId && tenant.branchScope.length && !tenant.branchScope.includes(filters.locationId)) throw new ForbiddenException("You do not have access to this branch.");
+    const allowedStatuses = ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "DECLINED", "CANCELLED", "EXPIRED"];
+    if (filters.status && !allowedStatuses.includes(filters.status)) throw new BadRequestException("Unknown booking status filter.");
+    if (filters.from && Number.isNaN(new Date(filters.from).getTime())) throw new BadRequestException("Invalid start date filter.");
+    if (filters.to && Number.isNaN(new Date(filters.to).getTime())) throw new BadRequestException("Invalid end date filter.");
+    if (filters.from && filters.to && new Date(filters.from) > new Date(filters.to)) throw new BadRequestException("Start date must be before end date.");
     return this.prisma.booking.findMany({
       where: {
         organizationId: tenant.id,
@@ -346,6 +365,7 @@ export class BookingsService {
 
   async listBreakPeriods(tenant: TenantContext, locationId?: string) {
     this.assertTenant(tenant);
+    if (locationId && tenant.branchScope.length && !tenant.branchScope.includes(locationId)) throw new ForbiddenException("You do not have access to this branch.");
     return this.prisma.breakPeriod.findMany({
       where: { organizationId: tenant.id, ...(locationId ? { locationId } : tenant.branchScope.length ? { locationId: { in: tenant.branchScope } } : {}) },
       orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
