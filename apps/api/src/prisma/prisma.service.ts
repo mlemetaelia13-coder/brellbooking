@@ -1,9 +1,9 @@
 import {
+  Inject,
   Injectable,
-  OnModuleDestroy,
-  OnModuleInit,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import type { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "@prisma/client";
 
@@ -11,7 +11,7 @@ import { PrismaClient } from "@prisma/client";
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private connected = false;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(@Inject(ConfigService) private readonly config: ConfigService) {
     const databaseUrl = config.get<string>("DATABASE_URL");
     super(databaseUrl ? { datasources: { db: { url: databaseUrl } } } : {});
   }

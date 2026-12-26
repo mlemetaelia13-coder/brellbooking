@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   Post,
   Req,
@@ -13,6 +14,7 @@ import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { AccessTokenPayload } from "../auth/auth.types.js";
 import { OrganizationsService } from "./organizations.service.js";
 import { AcceptInvitationDto, CreateOrganizationDto, InviteMemberDto, LinkAgencyClientDto, SetActiveOrganizationDto } from "./organizations.dto.js";
+void [AcceptInvitationDto, CreateOrganizationDto, InviteMemberDto, LinkAgencyClientDto, SetActiveOrganizationDto];
 import { CurrentTenant } from "./current-tenant.decorator.js";
 import { TenantIsolationGuard } from "./tenant-isolation.guard.js";
 import { PermissionsGuard } from "./permissions.guard.js";
@@ -22,7 +24,7 @@ import type { TenantContext } from "./organization.types.js";
 @Controller("organizations")
 @UseGuards(AccessTokenGuard)
 export class OrganizationsController {
-  constructor(private readonly organizations: OrganizationsService) {}
+  constructor(@Inject(OrganizationsService) private readonly organizations: OrganizationsService) {}
 
   @Post()
   create(

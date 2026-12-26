@@ -1,4 +1,5 @@
-import { createParamDecorator, ExecutionContext, UnauthorizedException } from "@nestjs/common";
+import { createParamDecorator, UnauthorizedException } from "@nestjs/common";
+import type { ExecutionContext } from "@nestjs/common";
 import type { AuthenticatedRequest } from "./access-token.guard.js";
 
 export const CurrentUser = createParamDecorator((_data: unknown, context: ExecutionContext) => {

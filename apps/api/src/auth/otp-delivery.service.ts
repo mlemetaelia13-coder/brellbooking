@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { VerificationType } from "@prisma/client";
 
@@ -6,7 +6,7 @@ import type { VerificationType } from "@prisma/client";
 export class OtpDeliveryService {
   private readonly logger = new Logger(OtpDeliveryService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(@Inject(ConfigService) private readonly config: ConfigService) {}
 
   async deliver(email: string, code: string, type: VerificationType): Promise<void> {
     const environment = this.config.get<string>("NODE_ENV");

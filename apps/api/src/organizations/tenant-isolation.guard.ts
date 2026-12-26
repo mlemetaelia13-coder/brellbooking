@@ -1,11 +1,10 @@
 import {
   BadRequestException,
-  CanActivate,
-  ExecutionContext,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import { OrganizationRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AuthenticatedRequest } from "../auth/access-token.guard.js";

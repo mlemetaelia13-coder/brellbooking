@@ -1,7 +1,7 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   TooManyRequestsException,
@@ -14,9 +14,9 @@ import {
   AccountType,
   OAuthProvider,
   Prisma,
-  User,
   VerificationType,
 } from "@prisma/client";
+import type { User } from "@prisma/client";
 import {
   createHmac,
   randomBytes,
@@ -40,9 +40,9 @@ export class AuthService {
   private readonly loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
-    private readonly otpDelivery: OtpDeliveryService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Inject(OtpDeliveryService) private readonly otpDelivery: OtpDeliveryService,
   ) {}
 
   private secret(name: "JWT_ACCESS_SECRET" | "REFRESH_TOKEN_PEPPER" | "OTP_PEPPER"): string {

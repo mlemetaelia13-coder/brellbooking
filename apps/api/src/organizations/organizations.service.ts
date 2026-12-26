@@ -3,10 +3,12 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Inject,
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { AgencyAccessStatus, OrganizationRole, OrganizationType, Prisma } from "@prisma/client";
+import { AgencyAccessStatus, OrganizationRole, Prisma } from "@prisma/client";
+import type { OrganizationType } from "@prisma/client";
 import { createHmac, randomBytes } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AuditLogService } from "../audit/audit-log.service.js";
@@ -23,10 +25,10 @@ const DELEGABLE_PERMISSIONS = new Set([
 @Injectable()
 export class OrganizationsService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
-    private readonly audit: AuditLogService,
-    private readonly invitationDelivery: InvitationDeliveryService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Inject(AuditLogService) private readonly audit: AuditLogService,
+    @Inject(InvitationDeliveryService) private readonly invitationDelivery: InvitationDeliveryService,
   ) {}
 
   async create(

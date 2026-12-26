@@ -1,9 +1,5 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from "@nestjs/common";
+import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { Request } from "express";
 import { AuthService } from "./auth.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -23,8 +19,8 @@ function readCookie(header: string | undefined, name: string): string | undefine
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
   constructor(
-    private readonly auth: AuthService,
-    private readonly prisma: PrismaService,
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {

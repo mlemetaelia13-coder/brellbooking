@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Post,
   Query,
   Req,
@@ -22,6 +23,7 @@ import {
   ResetPasswordDto,
   VerifyEmailDto,
 } from "./auth.dto.js";
+void [ForgotPasswordDto, GoogleTokenDto, LoginDto, LogoutDto, RefreshDto, RegisterDto, ResendOtpDto, ResetPasswordDto, VerifyEmailDto];
 import { AuthService } from "./auth.service.js";
 import { AccessTokenGuard } from "./access-token.guard.js";
 import { CurrentUser } from "./current-user.decorator.js";
@@ -52,7 +54,7 @@ function equalState(expected: string | undefined, received: string | undefined):
 
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
 
   private writeSessionCookies(response: Response, bundle: AuthBundle): void {
     const secure = process.env.NODE_ENV === "production";
