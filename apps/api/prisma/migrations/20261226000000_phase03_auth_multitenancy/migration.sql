@@ -146,6 +146,7 @@ CREATE TABLE "organization_invites" (
   "organization_id" UUID NOT NULL,
   "invited_email" VARCHAR(320) NOT NULL,
   "role" "OrganizationRole" NOT NULL,
+  "branch_scope" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   "token_hash" CHAR(64) NOT NULL,
   "expires_at" TIMESTAMPTZ(6) NOT NULL,
   "accepted_at" TIMESTAMPTZ(6),

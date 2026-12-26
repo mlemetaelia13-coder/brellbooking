@@ -62,6 +62,9 @@ export class TenantIsolationGuard implements CanActivate {
       organizationId = session?.activeOrganizationId ?? undefined;
     }
     if (!organizationId) throw new BadRequestException("Select a workspace using x-organization-id.");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)) {
+      throw new BadRequestException("x-organization-id must be a valid UUID.");
+    }
 
     this.prisma.assertConfigured();
     const direct = await this.prisma.organizationMember.findUnique({

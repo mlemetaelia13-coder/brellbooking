@@ -265,18 +265,21 @@ export class AuthService {
 
     const candidate = this.digest(code, this.secret("OTP_PEPPER"));
     if (!this.secureEquals(candidate, token.codeHash)) {
-      await this.prisma.verificationToken.update({
-        where: { id: token.id },
+      const failedAttempt = await this.prisma.verificationToken.updateMany({
+        where: { id: token.id, usedAt: null, attemptCount: token.attemptCount },
         data: {
           attemptCount: { increment: 1 },
           ...(token.attemptCount + 1 >= OTP_MAX_ATTEMPTS ? { usedAt: new Date() } : {}),
         },
       });
+      if (failedAttempt.count !== 1) {
+        throw new UnauthorizedException("Invalid or expired verification code.");
+      }
       throw new UnauthorizedException("Invalid or expired verification code.");
     }
 
     const consumed = await this.prisma.verificationToken.updateMany({
-      where: { id: token.id, usedAt: null, attemptCount: { lt: OTP_MAX_ATTEMPTS } },
+      where: { id: token.id, usedAt: null, attemptCount: token.attemptCount },
       data: { usedAt: new Date() },
     });
     if (consumed.count !== 1) throw new UnauthorizedException("Verification code has already been used.");
@@ -513,6 +516,27 @@ export class AuthService {
     return bundle;
   }
 
+  private async revokeCompromisedRefreshFamily(
+    tokenFamilyId: string,
+    userId: string,
+    ipAddress?: string | null,
+  ): Promise<void> {
+    const revokedAt = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.session.updateMany({
+        where: { tokenFamilyId, revokedAt: null },
+        data: { revokedAt },
+      });
+      await tx.securityAuditLog.create({
+        data: {
+          actorUserId: userId,
+          action: "REFRESH_TOKEN_REUSE_DETECTED",
+          ipAddress: ipAddress ?? null,
+        },
+      });
+    });
+  }
+
   async refresh(refreshToken: string | undefined, meta: RequestMeta): Promise<AuthBundle> {
     this.prisma.assertConfigured();
     if (!refreshToken) throw new UnauthorizedException("Refresh token is required.");
@@ -529,13 +553,7 @@ export class AuthService {
     }
     const now = new Date();
     if (session.revokedAt) {
-      await this.prisma.session.updateMany({
-        where: { tokenFamilyId: session.tokenFamilyId, revokedAt: null },
-        data: { revokedAt: now },
-      });
-      await this.prisma.securityAuditLog.create({
-        data: { actorUserId: session.userId, action: "REFRESH_TOKEN_REUSE_DETECTED", ipAddress: meta.ipAddress ?? null },
-      });
+      await this.revokeCompromisedRefreshFamily(session.tokenFamilyId, session.userId, meta.ipAddress);
       throw new UnauthorizedException("Refresh token reuse detected. Sign in again.");
     }
     if (session.expiresAt <= now) {
@@ -543,24 +561,37 @@ export class AuthService {
       throw new UnauthorizedException("Refresh token has expired.");
     }
 
-    const rotated = await this.prisma.$transaction(async (tx) => {
-      const newSession = await this.createSession(
-        tx,
-        session.user,
-        meta,
-        session.tokenFamilyId,
-        session.activeOrganizationId,
-      );
-      const revoked = await tx.session.updateMany({
-        where: { id: session.id, refreshTokenHash: tokenHash, revokedAt: null, expiresAt: { gt: now } },
-        data: { revokedAt: now, replacedBySessionId: newSession.id },
+    let rotated: { id: string; refreshToken: string };
+    try {
+      rotated = await this.prisma.$transaction(async (tx) => {
+        const newSession = await this.createSession(
+          tx,
+          session.user,
+          meta,
+          session.tokenFamilyId,
+          session.activeOrganizationId,
+        );
+        const revoked = await tx.session.updateMany({
+          where: { id: session.id, refreshTokenHash: tokenHash, revokedAt: null, expiresAt: { gt: now } },
+          data: { revokedAt: now, replacedBySessionId: newSession.id },
+        });
+        if (revoked.count !== 1) throw new UnauthorizedException("Refresh token was already rotated.");
+        await tx.securityAuditLog.create({
+          data: { actorUserId: session.userId, action: "REFRESH_TOKEN_ROTATED", ipAddress: meta.ipAddress ?? null },
+        });
+        return newSession;
       });
-      if (revoked.count !== 1) throw new UnauthorizedException("Refresh token was already rotated.");
-      await tx.securityAuditLog.create({
-        data: { actorUserId: session.userId, action: "REFRESH_TOKEN_ROTATED", ipAddress: meta.ipAddress ?? null },
+    } catch (error) {
+      const current = await this.prisma.session.findUnique({
+        where: { id: session.id },
+        select: { revokedAt: true },
       });
-      return newSession;
-    });
+      if (current?.revokedAt) {
+        await this.revokeCompromisedRefreshFamily(session.tokenFamilyId, session.userId, meta.ipAddress);
+        throw new UnauthorizedException("Refresh token reuse detected. Sign in again.");
+      }
+      throw error;
+    }
     return {
       accessToken: this.signAccessToken(session.user, rotated.id),
       refreshToken: rotated.refreshToken,

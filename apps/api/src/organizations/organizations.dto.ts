@@ -31,7 +31,7 @@ export class InviteMemberDto {
 }
 
 export class LinkAgencyClientDto {
-  @IsString()
+  @IsUUID()
   clientOrgId!: string;
 
   @IsArray()
