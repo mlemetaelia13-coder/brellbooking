@@ -79,22 +79,33 @@ export class AuthService {
     };
   }
 
-  private throttle(key: string, maximum: number, windowMs: number): void {
-    const now = Date.now();
-    const current = this.loginAttempts.get(key);
-    if (!current || current.resetAt <= now) {
-      this.loginAttempts.set(key, { count: 1, resetAt: now + windowMs });
-      if (this.loginAttempts.size > 10_000) {
-        for (const [entry, value] of this.loginAttempts) {
-          if (value.resetAt <= now) this.loginAttempts.delete(entry);
-        }
-      }
-      return;
-    }
-    if (current.count >= maximum) {
+  private async throttle(key: string, maximum: number, windowMs: number): Promise<void> {
+    this.prisma.assertConfigured();
+    const now = new Date();
+    const nextReset = new Date(now.getTime() + windowMs);
+    const bucketKey = this.digest(`auth-rate-limit:${key}`, this.secret("OTP_PEPPER"));
+
+    const [bucket] = await this.prisma.$queryRaw<Array<{ count: number; reset_at: Date }>>(
+      Prisma.sql`
+        INSERT INTO "auth_rate_limit_buckets" ("key", "count", "reset_at", "updated_at")
+        VALUES (${bucketKey}, 1, ${nextReset}, CURRENT_TIMESTAMP)
+        ON CONFLICT ("key") DO UPDATE SET
+          "count" = CASE
+            WHEN "auth_rate_limit_buckets"."reset_at" <= ${now} THEN 1
+            ELSE "auth_rate_limit_buckets"."count" + 1
+          END,
+          "reset_at" = CASE
+            WHEN "auth_rate_limit_buckets"."reset_at" <= ${now} THEN ${nextReset}
+            ELSE "auth_rate_limit_buckets"."reset_at"
+          END,
+          "updated_at" = CURRENT_TIMESTAMP
+        RETURNING "count", "reset_at"
+      `,
+    );
+
+    if (!bucket || bucket.count > maximum) {
       throw new TooManyRequestsException("Too many attempts. Try again later.");
     }
-    current.count += 1;
   }
 
   private signAccessToken(user: User, sessionId: string): string {
@@ -283,7 +294,7 @@ export class AuthService {
   ): Promise<{ status: "EMAIL_VERIFICATION_REQUIRED"; user: AuthUser; expiresInSeconds: number }> {
     this.prisma.assertConfigured();
     const email = this.normalizeEmail(input.email);
-    this.throttle(`register:${email}:${meta.ipAddress ?? "unknown"}`, 5, 60 * 60 * 1000);
+    await this.throttle(`register:${email}:${meta.ipAddress ?? "unknown"}`, 5, 60 * 60 * 1000);
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException("An account with this email already exists.");
     const passwordHash = await argon2.hash(input.password, {
@@ -350,7 +361,7 @@ export class AuthService {
     if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
       throw new TooManyRequestsException("Please wait 60 seconds before requesting another code.");
     }
-    this.throttle(`otp-resend:${email}:${meta.ipAddress ?? "unknown"}`, 5, 60 * 60 * 1000);
+    await this.throttle(`otp-resend:${email}:${meta.ipAddress ?? "unknown"}`, 5, 60 * 60 * 1000);
     await this.issueOtp(user, VerificationType.EMAIL_VERIFY, meta);
     return { status: "OTP_SENT", expiresInSeconds: 600 };
   }
@@ -358,7 +369,7 @@ export class AuthService {
   async login(emailInput: string, password: string, meta: RequestMeta): Promise<AuthBundle> {
     this.prisma.assertConfigured();
     const email = this.normalizeEmail(emailInput);
-    this.throttle(`login:${email}:${meta.ipAddress ?? "unknown"}`, 10, 15 * 60 * 1000);
+    await this.throttle(`login:${email}:${meta.ipAddress ?? "unknown"}`, 10, 15 * 60 * 1000);
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user || !user.passwordHash) throw new UnauthorizedException("Invalid email or password.");
     const valid = await argon2.verify(user.passwordHash, password);
@@ -556,7 +567,7 @@ export class AuthService {
   async forgotPassword(emailInput: string, meta: RequestMeta): Promise<{ status: "IF_ACCOUNT_EXISTS_OTP_SENT" }> {
     this.prisma.assertConfigured();
     const email = this.normalizeEmail(emailInput);
-    this.throttle(`password-reset:${email}:${meta.ipAddress ?? "unknown"}`, 3, 60 * 60 * 1000);
+    await this.throttle(`password-reset:${email}:${meta.ipAddress ?? "unknown"}`, 3, 60 * 60 * 1000);
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {
       const last = await this.prisma.verificationToken.findFirst({

@@ -201,3 +201,13 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER "organizations_type_guard_trigger"
 BEFORE UPDATE OF "type" ON "organizations"
 FOR EACH ROW EXECUTE FUNCTION prevent_invalid_org_type_change();
+
+CREATE TABLE "auth_rate_limit_buckets" (
+  "key" VARCHAR(64) NOT NULL,
+  "count" INTEGER NOT NULL DEFAULT 0,
+  "reset_at" TIMESTAMPTZ(6) NOT NULL,
+  "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "auth_rate_limit_buckets_pkey" PRIMARY KEY ("key"),
+  CONSTRAINT "auth_rate_limit_buckets_count_check" CHECK ("count" >= 0)
+);
+CREATE INDEX "auth_rate_limit_buckets_reset_at_idx" ON "auth_rate_limit_buckets"("reset_at");

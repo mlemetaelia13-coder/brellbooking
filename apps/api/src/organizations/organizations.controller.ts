@@ -61,7 +61,7 @@ export class OrganizationsController {
 
   @Post(":agencyId/clients/link")
   @UseGuards(TenantIsolationGuard, PermissionsGuard)
-  @RequirePermissions("ORG_READ")
+  @RequirePermissions("ORG_SETTINGS_MANAGE")
   linkClient(
     @Param("agencyId") agencyId: string,
     @CurrentTenant() tenant: TenantContext,

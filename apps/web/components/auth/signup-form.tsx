@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, UserRound, Mail, Phone, LockKeyhole } from "lucide-react";
 import { authPost } from "../../lib/auth-api";
 import { GoogleButton } from "./google-button";
@@ -12,6 +12,11 @@ type AccountType = "CUSTOMER" | "BUSINESS_OPERATOR";
 export function SignupForm() {
   const router = useRouter();
   const [accountType, setAccountType] = useState<AccountType>("CUSTOMER");
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("type");
+    if (requested === "BUSINESS_OPERATOR") setAccountType("BUSINESS_OPERATOR");
+  }, []);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("+255");

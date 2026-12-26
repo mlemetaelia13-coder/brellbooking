@@ -27,6 +27,8 @@ export default function HomePage() {
           <a className="hidden text-sm font-semibold text-text-secondary transition-colors hover:text-text-primary sm:inline" href="#business">
             For businesses
           </a>
+          <a href="/login" className="rounded-[10px] px-3 py-2 text-sm font-semibold text-text-secondary hover:text-text-primary">Sign in</a>
+          <a href="/signup" className="rounded-[10px] bg-brand-ocean px-4 py-2 text-sm font-bold text-white hover:brightness-95">Create account</a>
           <ThemeToggle />
         </div>
       </header>

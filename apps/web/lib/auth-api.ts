@@ -1,6 +1,6 @@
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
 
-type ApiErrorBody = { message?: string | string[]; error?: string };
+type ApiErrorBody = { message?: string | string[] | { message?: string; code?: string }; error?: string };
 
 export async function authPost<T>(
   path: string,
@@ -16,7 +16,9 @@ export async function authPost<T>(
   if (!response.ok) {
     const message = Array.isArray(result.message)
       ? result.message.join(", ")
-      : result.message || result.error || "Something went wrong. Please try again.";
+      : typeof result.message === "object"
+        ? result.message.message || result.message.code || "Request was rejected."
+        : result.message || result.error || "Something went wrong. Please try again.";
     throw new Error(message);
   }
   return result;
@@ -31,7 +33,9 @@ export async function authGet<T>(path: string): Promise<T> {
   if (!response.ok) {
     const message = Array.isArray(result.message)
       ? result.message.join(", ")
-      : result.message || result.error || "Unable to load this page.";
+      : typeof result.message === "object"
+        ? result.message.message || result.message.code || "Request was rejected."
+        : result.message || result.error || "Unable to load this page.";
     throw new Error(message);
   }
   return result;
