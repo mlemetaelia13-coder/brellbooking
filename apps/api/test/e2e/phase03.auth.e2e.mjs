@@ -15,6 +15,7 @@ import { PrismaService } from "../../dist/prisma/prisma.service.js";
 import { AccessTokenGuard } from "../../dist/auth/access-token.guard.js";
 import { OrganizationsController } from "../../dist/organizations/organizations.controller.js";
 import { OrganizationsService } from "../../dist/organizations/organizations.service.js";
+import { InvitationDeliveryService } from "../../dist/organizations/invitation-delivery.service.js";
 import { TenantIsolationGuard } from "../../dist/organizations/tenant-isolation.guard.js";
 import { PermissionsGuard } from "../../dist/organizations/permissions.guard.js";
 import { RequirePermissions } from "../../dist/organizations/require-permissions.decorator.js";
@@ -191,6 +192,17 @@ class MemoryPrisma {
   };
 
   organizationMember = {
+    create: async ({ data }) => {
+      const member = { id: randomUUID(), createdAt: new Date(), updatedAt: new Date(), ...data };
+      this.memberships.push(member);
+      return member;
+    },
+    update: async ({ where, data }) => {
+      const member = this.memberships.find((entry) => entry.id === where.id);
+      if (!member) throw new Error("Membership missing");
+      Object.assign(member, data);
+      return member;
+    },
     findUnique: async ({ where, include }) => {
       const key = where.userId_organizationId;
       const member = this.memberships.find((entry) => entry.userId === key.userId && entry.organizationId === key.organizationId);
@@ -241,9 +253,26 @@ class MemoryPrisma {
   };
   organizationInvite = {
     create: async ({ data }) => {
-      const invite = { id: randomUUID(), createdAt: new Date(), ...data };
+      const invite = { id: randomUUID(), createdAt: new Date(), acceptedAt: null, ...data };
       this.invites.push(invite);
       return invite;
+    },
+    findUnique: async ({ where, include }) => {
+      const invite = this.invites.find((entry) => entry.tokenHash === where.tokenHash);
+      return invite ? {
+        ...invite,
+        ...(include?.organization ? { organization: this.organizations.find((org) => org.id === invite.organizationId) } : {}),
+      } : null;
+    },
+    updateMany: async ({ where, data }) => {
+      const invite = this.invites.find((entry) =>
+        entry.id === where.id &&
+        entry.acceptedAt === where.acceptedAt &&
+        entry.expiresAt > where.expiresAt.gt
+      );
+      if (!invite) return { count: 0 };
+      Object.assign(invite, data);
+      return { count: 1 };
     },
   };
 
@@ -333,7 +362,8 @@ beforeAll(async () => {
       { provide: OtpDeliveryService, useValue: delivery },
       { provide: AuthService, useFactory: (p, c, o) => new AuthService(p, c, o), inject: [PrismaService, ConfigService, OtpDeliveryService] },
       { provide: AuditLogService, useFactory: (p) => new AuditLogService(p), inject: [PrismaService] },
-      { provide: OrganizationsService, useFactory: (p, c, a) => new OrganizationsService(p, c, a), inject: [PrismaService, ConfigService, AuditLogService] },
+      { provide: InvitationDeliveryService, useValue: { async sendInvite() {} } },
+      { provide: OrganizationsService, useFactory: (p, c, a, d) => new OrganizationsService(p, c, a, d), inject: [PrismaService, ConfigService, AuditLogService, InvitationDeliveryService] },
       AccessTokenGuard,
       TenantIsolationGuard,
       PermissionsGuard,
@@ -450,6 +480,48 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
       .set("x-organization-id", "20000000-0000-4000-8000-000000000002")
       .send({ email: "other@brellbook.test", role: "STAFF" })
       .expect(403);
+  });
+
+
+  test("invites a teammate with role and branch scope, then accepts once with the invited verified email", async () => {
+    const owner = await seedUser({ email: "owner@brellbook.test", role: "OWNER" });
+    const ownerLogin = await request(server).post("/api/auth/login").send({
+      email: owner.email, password: "StrongPassword123!", platform: "mobile",
+    }).expect(201);
+
+    const inviteResponse = await request(server)
+      .post("/api/organizations/10000000-0000-4000-8000-000000000001/members/invite")
+      .set("Authorization", `Bearer ${ownerLogin.body.accessToken}`)
+      .set("x-organization-id", "10000000-0000-4000-8000-000000000001")
+      .send({ email: "invitee@brellbook.test", role: "MANAGER", branchScope: ["branch-north"] })
+      .expect(201);
+
+    expect(inviteResponse.body.status).toBe("INVITED");
+    expect(inviteResponse.body.previewInviteToken).toBeTruthy();
+
+    const inviteePasswordHash = await argon2.hash("StrongPassword123!");
+    prisma.users.push({
+      id: randomUUID(), email: "invitee@brellbook.test", phone: null, passwordHash: inviteePasswordHash,
+      googleId: null, avatarUrl: null, fullName: "Invited User", accountType: "BUSINESS_OPERATOR",
+      emailVerifiedAt: new Date(), phoneVerifiedAt: null, createdAt: new Date(), updatedAt: new Date(),
+    });
+    const inviteeLogin = await request(server).post("/api/auth/login").send({
+      email: "invitee@brellbook.test", password: "StrongPassword123!", platform: "mobile",
+    }).expect(201);
+
+    const accepted = await request(server).post("/api/organizations/invites/accept")
+      .set("Authorization", `Bearer ${inviteeLogin.body.accessToken}`)
+      .send({ token: inviteResponse.body.previewInviteToken })
+      .expect(201);
+
+    expect(accepted.body.status).toBe("JOINED");
+    expect(accepted.body.membership.role).toBe("MANAGER");
+    expect(accepted.body.membership.branchScope).toEqual(["branch-north"]);
+
+    await request(server).post("/api/organizations/invites/accept")
+      .set("Authorization", `Bearer ${inviteeLogin.body.accessToken}`)
+      .send({ token: inviteResponse.body.previewInviteToken })
+      .expect(404);
   });
 
   test("agency member receives only explicitly delegated permissions and loses access after revocation", async () => {

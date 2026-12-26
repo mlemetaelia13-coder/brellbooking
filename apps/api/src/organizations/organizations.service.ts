@@ -10,6 +10,7 @@ import { AgencyAccessStatus, OrganizationRole, OrganizationType, Prisma } from "
 import { createHmac, randomBytes } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AuditLogService } from "../audit/audit-log.service.js";
+import { InvitationDeliveryService } from "./invitation-delivery.service.js";
 import type { TenantContext } from "./organization.types.js";
 
 const DELEGABLE_PERMISSIONS = new Set([
@@ -25,6 +26,7 @@ export class OrganizationsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly audit: AuditLogService,
+    private readonly invitationDelivery: InvitationDeliveryService,
   ) {}
 
   async create(
@@ -159,13 +161,95 @@ export class OrganizationsService {
       ipAddress,
       metadata: { inviteId: invite.id, role: input.role, invitedEmail: invite.invitedEmail },
     });
-    const preview = this.config.get<string>("NODE_ENV") === "preview";
+    await this.invitationDelivery.sendInvite({
+      email: invite.invitedEmail,
+      organizationName: organization.name,
+      role: input.role,
+      token: rawToken,
+    });
+    const nonProduction = this.config.get<string>("NODE_ENV") !== "production";
     return {
       id: invite.id,
       status: "INVITED",
       expiresAt: invite.expiresAt,
-      ...(preview ? { previewInviteToken: rawToken } : {}),
+      ...(nonProduction ? { previewInviteToken: rawToken } : {}),
     };
+  }
+
+  async acceptInvite(userId: string, rawToken: string, ipAddress?: string | null) {
+    this.prisma.assertConfigured();
+    const pepper = this.config.get<string>("REFRESH_TOKEN_PEPPER");
+    if (!pepper || pepper.length < 32) {
+      throw new BadRequestException("REFRESH_TOKEN_PEPPER is not configured.");
+    }
+    const tokenHash = createHmac("sha256", pepper).update(rawToken).digest("hex");
+    const invite = await this.prisma.organizationInvite.findUnique({
+      where: { tokenHash },
+      include: { organization: true },
+    });
+    if (!invite || invite.acceptedAt || invite.expiresAt <= new Date()) {
+      throw new NotFoundException("This invitation is invalid or has expired.");
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.emailVerifiedAt || user.email !== invite.invitedEmail) {
+      throw new ForbiddenException("Sign in with the verified email address that received this invitation.");
+    }
+
+    const membership = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.organizationInvite.updateMany({
+        where: { id: invite.id, acceptedAt: null, expiresAt: { gt: new Date() } },
+        data: { acceptedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException("This invitation has already been accepted or has expired.");
+      }
+
+      const existing = await tx.organizationMember.findUnique({
+        where: {
+          userId_organizationId: {
+            userId,
+            organizationId: invite.organizationId,
+          },
+        },
+      });
+      let member;
+      if (existing) {
+        if (existing.status === "ACTIVE") {
+          throw new ConflictException("You are already an active member of this workspace.");
+        }
+        member = await tx.organizationMember.update({
+          where: { id: existing.id },
+          data: {
+            role: invite.role,
+            branchScope: invite.branchScope,
+            status: "ACTIVE",
+          },
+        });
+      } else {
+        member = await tx.organizationMember.create({
+          data: {
+            userId,
+            organizationId: invite.organizationId,
+            role: invite.role,
+            branchScope: invite.branchScope,
+            status: "ACTIVE",
+          },
+        });
+      }
+
+      await tx.securityAuditLog.create({
+        data: {
+          actorUserId: userId,
+          organizationId: invite.organizationId,
+          action: "ORG_INVITATION_ACCEPTED",
+          ipAddress: ipAddress ?? null,
+          metadata: { inviteId: invite.id, role: invite.role },
+        },
+      });
+      return member;
+    });
+    return { status: "JOINED", membership, organization: invite.organization };
   }
 
   async requestAgencyClientLink(

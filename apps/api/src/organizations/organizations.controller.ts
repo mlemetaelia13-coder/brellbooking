@@ -12,7 +12,7 @@ import { AccessTokenGuard } from "../auth/access-token.guard.js";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { AccessTokenPayload } from "../auth/auth.types.js";
 import { OrganizationsService } from "./organizations.service.js";
-import { CreateOrganizationDto, InviteMemberDto, LinkAgencyClientDto, SetActiveOrganizationDto } from "./organizations.dto.js";
+import { AcceptInvitationDto, CreateOrganizationDto, InviteMemberDto, LinkAgencyClientDto, SetActiveOrganizationDto } from "./organizations.dto.js";
 import { CurrentTenant } from "./current-tenant.decorator.js";
 import { TenantIsolationGuard } from "./tenant-isolation.guard.js";
 import { PermissionsGuard } from "./permissions.guard.js";
@@ -44,6 +44,15 @@ export class OrganizationsController {
     @Body() body: SetActiveOrganizationDto,
   ) {
     return this.organizations.setActiveOrganization(user.sub, user.sid, body.organizationId ?? null);
+  }
+
+  @Post("invites/accept")
+  acceptInvite(
+    @CurrentUser() user: AccessTokenPayload,
+    @Body() body: AcceptInvitationDto,
+    @Req() request: Request,
+  ) {
+    return this.organizations.acceptInvite(user.sub, body.token, request.ip);
   }
 
   @Post(":orgId/members/invite")

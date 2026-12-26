@@ -55,3 +55,10 @@ export class SetActiveOrganizationDto {
   @IsUUID()
   organizationId?: string | null;
 }
+
+export class AcceptInvitationDto {
+  @IsString()
+  @MinLength(32)
+  @MaxLength(256)
+  token!: string;
+}
