@@ -25,6 +25,7 @@ export function GoogleAuthButton({
   const [busy, setBusy] = useState(false);
   const [nonce, setNonce] = useState("");
   const successRef = useRef(onSuccess);
+  const errorRef = useRef(onError);
   useEffect(() => {
     let active = true;
     void Crypto.getRandomBytesAsync(32).then((bytes) => {
@@ -35,7 +36,6 @@ export function GoogleAuthButton({
     });
     return () => { active = false; };
   }, []);
-  const errorRef = useRef(onError);
   successRef.current = onSuccess;
   errorRef.current = onError;
 
@@ -84,7 +84,7 @@ export function GoogleAuthButton({
     }
     void complete();
     return () => { active = false; };
-  }, [response, accountType]);
+  }, [response, accountType, nonce]);
 
   return (
     <Pressable
