@@ -14,7 +14,7 @@ export default async function PublicBusinessPage({ params }: { params: Promise<{
     const response = await fetch(base + "/api/public/businesses/" + encodeURIComponent(slug), { cache: "no-store" });
     if (response.status === 404) notFound();
     if (!response.ok) throw new Error("Unable to load public business profile.");
-    business = await response.json() as BusinessData;
+    business = await response.json() as Business;
   } catch {
     notFound();
   }
