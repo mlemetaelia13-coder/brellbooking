@@ -4,26 +4,47 @@ export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:40
 // forwards them to the API and keeps httpOnly session cookies first-party.
 const AUTH_API_BASE = "";
 
-// A workspace load makes several protected requests at once. Share one refresh
-// promise so they cannot rotate the same refresh token concurrently and trigger
-// the backend's refresh-token reuse protection.
+// Parallel workspace requests must never rotate the same refresh token twice.
+// Track the session generation as well: late 401 responses from requests that
+// started before a successful refresh should reuse that refresh, not rotate again.
+let sessionGeneration = 0;
+let refreshAttemptedForGeneration: number | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 
-function refreshSession(): Promise<boolean> {
-  if (!refreshInFlight) {
-    refreshInFlight = fetch(`${AUTH_API_BASE}/api/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ platform: "web" }),
-      cache: "no-store",
+function apiPath(path: string): string {
+  return path.startsWith("/") ? path.slice(1) : path;
+}
+
+function markSessionEstablished(): void {
+  sessionGeneration += 1;
+  refreshAttemptedForGeneration = null;
+}
+
+function refreshSessionForGeneration(generation: number): Promise<boolean> {
+  if (sessionGeneration !== generation) return Promise.resolve(true);
+  if (refreshInFlight) return refreshInFlight;
+  if (refreshAttemptedForGeneration === generation) return Promise.resolve(false);
+
+  refreshAttemptedForGeneration = generation;
+  refreshInFlight = fetch(`${AUTH_API_BASE}/api/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ platform: "web" }),
+    cache: "no-store",
+  })
+    .then((response) => {
+      if (response.ok) {
+        sessionGeneration += 1;
+        refreshAttemptedForGeneration = null;
+      }
+      return response.ok;
     })
-      .then((response) => response.ok)
-      .catch(() => false)
-      .finally(() => {
-        refreshInFlight = null;
-      });
-  }
+    .catch(() => false)
+    .finally(() => {
+      refreshInFlight = null;
+    });
+
   return refreshInFlight;
 }
 
@@ -33,7 +54,8 @@ export async function authPost<T>(
   path: string,
   body: Record<string, unknown>,
 ): Promise<T> {
-  const response = await fetch(`${AUTH_API_BASE}/api/${path.replace(/^\\//, "")}`, {
+  const normalizedPath = apiPath(path);
+  const response = await fetch(`${AUTH_API_BASE}/api/${normalizedPath}`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -49,21 +71,25 @@ export async function authPost<T>(
         : result.message || result.error || "Something went wrong. Please try again.";
     throw new Error(message);
   }
+
+  if (["auth/login", "auth/verify-email", "auth/google/token"].includes(normalizedPath)) {
+    markSessionEstablished();
+  }
   return result;
 }
 
 export async function authGet<T>(path: string): Promise<T> {
-  const url = `${AUTH_API_BASE}/api/${path.replace(/^\\//, "")}`;
+  const url = `${AUTH_API_BASE}/api/${apiPath(path)}`;
+  const generationAtRequest = sessionGeneration;
   const send = () => fetch(url, {
     credentials: "include",
     cache: "no-store",
   });
 
   let response = await send();
-  if (response.status === 401 && await refreshSession()) {
-    // The browser has received the rotated httpOnly cookies before the shared
-    // promise resolves, so all waiting requests retry with the same new session.
-    response = await send();
+  if (response.status === 401) {
+    const refreshed = await refreshSessionForGeneration(generationAtRequest);
+    if (refreshed) response = await send();
   }
 
   const result = (await response.json().catch(() => ({}))) as T & ApiErrorBody;
