@@ -146,7 +146,7 @@ export class OrganizationsService {
         organizationId,
         invitedEmail: input.email.trim().toLowerCase(),
         role: input.role as OrganizationRole,
-        branchScope: undefined,
+        branchScope: input.branchScope ?? [],
         tokenHash,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         createdById: actorUserId,

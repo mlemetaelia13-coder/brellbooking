@@ -102,7 +102,6 @@ export class TenantIsolationGuard implements CanActivate {
         },
       },
       include: {
-        agencyOrg: true,
         clientOrg: true,
         agencyOrg: {
           include: {

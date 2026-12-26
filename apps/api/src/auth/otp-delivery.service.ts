@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { VerificationType } from "@prisma/client";
 
@@ -17,8 +17,30 @@ export class OtpDeliveryService {
       return;
     }
 
-    // Production delivery intentionally fails closed until an email provider is configured.
-    // Add a provider-backed adapter here; never expose OTPs in API responses or production logs.
-    throw new Error("Email delivery provider is not configured.");
+    const apiKey = this.config.get<string>("RESEND_API_KEY");
+    const from = this.config.get<string>("MAIL_FROM");
+    if (!apiKey || !from) {
+      throw new ServiceUnavailableException("Email delivery is not configured. Set RESEND_API_KEY and MAIL_FROM.");
+    }
+
+    const isReset = type === "PASSWORD_RESET";
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: isReset ? "Your BrellBook password reset code" : "Verify your BrellBook email",
+        html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a"><h2>${isReset ? "Reset your password" : "Verify your email"}</h2><p>Your BrellBook verification code is:</p><p style="font-size:30px;font-weight:700;letter-spacing:8px;color:#0d9488">${code}</p><p>This code expires in 10 minutes. If you did not request it, you can ignore this email.</p></div>`,
+      }),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      this.logger.error(`OTP email provider returned ${response.status}: ${detail.slice(0, 500)}`);
+      throw new ServiceUnavailableException("Email delivery failed. Please try again later.");
+    }
   }
 }
