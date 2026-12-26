@@ -508,6 +508,12 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
       .expect(400);
 
     await request(server)
+      .get("/api/tenant-probe/finance")
+      .set("Authorization", `Bearer ${login.body.accessToken}`)
+      .set("x-organization-id", "20000000-0000-4000-8000-000000000002")
+      .expect(403);
+
+    await request(server)
       .post("/api/organizations/20000000-0000-4000-8000-000000000002/members/invite")
       .set("Authorization", `Bearer ${login.body.accessToken}`)
       .set("x-organization-id", "20000000-0000-4000-8000-000000000002")
