@@ -20,6 +20,34 @@ jobs:
     name: Lint, typecheck and build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: brellbook_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d brellbook_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/brellbook_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/brellbook_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/brellbook_test
+      JWT_ACCESS_SECRET: test-access-secret-use-only-for-ci-123456
+      REFRESH_TOKEN_PEPPER: test-refresh-pepper-use-only-for-ci-123456
+      OTP_PEPPER: test-otp-pepper-use-only-for-ci-123456789
+      GOOGLE_CLIENT_ID: brellbook-web-client.apps.googleusercontent.com
+      GOOGLE_IOS_CLIENT_ID: brellbook-ios-client.apps.googleusercontent.com
+      GOOGLE_ANDROID_CLIENT_ID: brellbook-android-client.apps.googleusercontent.com
+      GOOGLE_CLIENT_SECRET: test-google-client-secret
+      GOOGLE_REDIRECT_URI: http://localhost:4000/api/auth/google/callback
+      WEB_APP_URL: http://localhost:3000
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,12 +62,16 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify Expo web-browser runtime dependency
+        run: pnpm --filter @brellbook/mobile exec node -e "console.log(require.resolve('expo-web-browser'))"
       - name: Lint
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      - name: Apply Prisma migrations to CI PostgreSQL
+        run: pnpm --filter @brellbook/api prisma:migrate:deploy
       - name: API authentication and tenant security tests
         run: pnpm --filter @brellbook/api test:e2e
       - name: Smoke-test API health and Swagger

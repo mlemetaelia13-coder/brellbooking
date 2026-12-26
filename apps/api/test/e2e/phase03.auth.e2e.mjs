@@ -133,7 +133,8 @@ class MemoryPrisma {
           (!where.userId || token.userId === where.userId) &&
           (!where.type || token.type === where.type) &&
           (where.usedAt === undefined || token.usedAt === where.usedAt) &&
-          (!where.attemptCount?.lt || token.attemptCount < where.attemptCount.lt);
+          (where.attemptCount === undefined || token.attemptCount === where.attemptCount) &&
+          (where.attemptCount?.lt === undefined || token.attemptCount < where.attemptCount.lt);
         if (matches) {
           if (data.attemptCount?.increment) token.attemptCount += data.attemptCount.increment;
           if (data.usedAt) token.usedAt = data.usedAt;
@@ -432,6 +433,32 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
     expect(currentFamily.every((session) => session.revokedAt instanceof Date)).toBe(true);
   });
 
+  test("locks a verification code after five incorrect attempts", async () => {
+    await request(server).post("/api/auth/register").send({
+      fullName: "OTP Attempt Test",
+      email: "otp-attempts@brellbook.test",
+      password: "StrongPassword123!",
+      accountType: "CUSTOMER",
+    }).expect(201);
+
+    const validCode = delivery.last.code;
+    const invalidCode = validCode === "000000" ? "999999" : "000000";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await request(server).post("/api/auth/verify-email").send({
+        email: "otp-attempts@brellbook.test",
+        code: invalidCode,
+        platform: "mobile",
+      }).expect(401);
+    }
+
+    await request(server).post("/api/auth/verify-email").send({
+      email: "otp-attempts@brellbook.test",
+      code: validCode,
+      platform: "mobile",
+    }).expect(401);
+    expect(prisma.sessions).toHaveLength(0);
+  });
+
   test("verifies a Google OIDC ID token and links an existing verified account", async () => {
     const user = await seedUser({ email: "google-link@brellbook.test" });
     const verifiedPayload = {
@@ -473,6 +500,12 @@ describe("BrellBook Phase 03 authentication and tenant security", () => {
       .set("x-organization-id", "10000000-0000-4000-8000-000000000001")
       .send({ email: "new-staff@brellbook.test", role: "STAFF" })
       .expect(403);
+
+    await request(server)
+      .post("/api/tenant-probe/finance")
+      .set("Authorization", `Bearer ${login.body.accessToken}`)
+      .set("x-organization-id", "not-a-uuid")
+      .expect(400);
 
     await request(server)
       .post("/api/organizations/20000000-0000-4000-8000-000000000002/members/invite")
