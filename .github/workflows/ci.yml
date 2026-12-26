@@ -31,12 +31,36 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          # Enable pnpm caching after pnpm-lock.yaml has been generated and committed.
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
+      - name: Preserve generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: brellbook-pnpm-lock
+          path: pnpm-lock.yaml
+          if-no-files-found: error
+          retention-days: 2
       - name: Lint
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Build
         run: pnpm build
+      - name: Smoke-test API health and Swagger
+        shell: bash
+        run: |
+          PORT=4000 NODE_ENV=test CORS_ORIGINS=http://localhost:3000 pnpm --filter @brellbook/api start >/tmp/brellbook-api.log 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+
+          RESPONSE=""
+          for ATTEMPT in {1..30}; do
+            RESPONSE="$(curl --fail --silent http://127.0.0.1:4000/api/health || true)"
+            if [ -n "$RESPONSE" ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          test "$RESPONSE" = '{"status":"ok","service":"brellbook-api"}'
+          curl --fail --silent http://127.0.0.1:4000/api/docs >/dev/null
