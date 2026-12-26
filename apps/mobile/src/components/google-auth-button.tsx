@@ -81,7 +81,8 @@ export function GoogleAuthButton({
         onError("");
         setBusy(true);
         try {
-          await promptAsync();
+          const result = await promptAsync();
+          if (result.type !== "success") setBusy(false);
         } catch (error) {
           onError(error instanceof Error ? error.message : "Unable to open Google sign-in.");
           setBusy(false);

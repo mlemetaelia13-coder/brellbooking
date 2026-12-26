@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "expo-router";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getMobileTheme } from "@brellbook/tokens/mobile";
@@ -47,7 +48,7 @@ export default function HomeScreen() {
           <BrellBookIcon size={34} />
           <Text style={[styles.brandName, { color: colors.textPrimary }]}>BrellBook</Text>
         </View>
-        <ThemeToggle />
+        <View style={styles.headerActions}><ThemeToggle /><Link href="/login" style={styles.signIn}>Sign in</Link></View>
       </View>
 
       <ScrollView
@@ -123,6 +124,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  signIn: { color: "#0D9488", fontSize: 12, fontFamily: "Manrope_700Bold" },
   brandName: {
     fontSize: 17,
     fontFamily: "Manrope_800ExtraBold",

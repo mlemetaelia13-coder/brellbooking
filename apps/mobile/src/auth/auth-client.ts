@@ -107,3 +107,12 @@ export async function authGet<T>(path: string): Promise<T> {
   }
   return parseResponse<T>(response);
 }
+
+export async function signOutSession(): Promise<void> {
+  const refreshToken = await readRefreshToken();
+  try {
+    await authPost("auth/logout", refreshToken ? { refreshToken } : {});
+  } finally {
+    await clearAuthSession();
+  }
+}

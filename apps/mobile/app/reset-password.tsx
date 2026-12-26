@@ -13,6 +13,7 @@ export default function ResetPasswordScreen() {
   const colors = getMobileTheme(theme).colors;
   const [email, setEmail] = useState(Array.isArray(params.email) ? params.email[0] : params.email || "");
   const [code, setCode] = useState("");
+  const [requested, setRequested] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,16 @@ export default function ResetPasswordScreen() {
   useEffect(() => {
     if (!email) setEmail(Array.isArray(params.email) ? params.email[0] : params.email || "");
   }, [email, params.email]);
+
+  async function requestCode() {
+    setError("");
+    try {
+      await authPost("auth/forgot-password", { email });
+      setRequested(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to request a reset code.");
+    }
+  }
 
   async function submit() {
     setBusy(true);
@@ -38,12 +49,18 @@ export default function ResetPasswordScreen() {
     <AuthShell eyebrow="ACCOUNT RECOVERY" title="Reset your password" subtitle="Enter the recovery code sent to your email and choose a new password.">
       <Text style={[styles.label, { color: colors.textPrimary }]}>Email Address</Text>
       <TextInput value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]} />
+      {!requested ? (
+        <Pressable onPress={() => void requestCode()} disabled={!email} style={[styles.primary, !email && styles.disabled]}><Text style={styles.primaryText}>Send reset code</Text></Pressable>
+      ) : (
+      <>
       <Text style={[styles.label, { color: colors.textPrimary }]}>6-Digit Reset Code</Text>
       <TextInput value={code} onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary, letterSpacing: 8 }]} />
       <Text style={[styles.label, { color: colors.textPrimary }]}>New Password</Text>
-      <TextInput value={password} onChangeText={setPassword} secureTextEntry minLength={10} style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]} />
+      <TextInput value={password} onChangeText={setPassword} secureTextEntry style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]} />
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       <Pressable onPress={() => void submit()} disabled={busy || code.length !== 6 || password.length < 10} style={[styles.primary, (busy || code.length !== 6 || password.length < 10) ? styles.disabled : null]}><Text style={styles.primaryText}>{busy ? "Saving…" : "Reset Password"}</Text></Pressable>
+      </>
+      )}
       <Text style={[styles.footer, { color: colors.textSecondary }]}><Link href="/login" style={{ color: colors.primary, fontWeight: "700" }}>Back to sign in</Link></Text>
     </AuthShell>
   );

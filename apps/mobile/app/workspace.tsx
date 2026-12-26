@@ -7,7 +7,7 @@ import { getMobileTheme } from "@brellbook/tokens/mobile";
 import { useAppTheme } from "../src/theme/theme-provider";
 import { BrellBookIcon } from "../src/components/brellbook-icon";
 import { ThemeToggle } from "../src/components/theme-toggle";
-import { authGet, authPost, clearAuthSession } from "../src/auth/auth-client";
+import { authGet, authPost, signOutSession } from "../src/auth/auth-client";
 
 type Workspace = {
   organization: { id: string; name: string; slug: string; type: "BUSINESS" | "AGENCY" };
@@ -71,8 +71,7 @@ export default function WorkspaceScreen() {
   }
 
   async function signOut() {
-    try { await authPost("auth/logout", {}); } catch { /* secure local state is always cleared */ }
-    await clearAuthSession();
+    await signOutSession();
     router.replace("/login");
   }
 
