@@ -34,7 +34,13 @@ export class BusinessBookingsController {
   @RequirePermissions("BOOKINGS_READ")
   list(@CurrentTenant() tenant: TenantContext, @Query("status") status?: string, @Query("locationId") locationId?: string,
     @Query("staffProfileId") staffProfileId?: string, @Query("from") from?: string, @Query("to") to?: string) {
-    return this.bookings.listBusinessBookings(tenant, { status, locationId, staffProfileId, from, to });
+    return this.bookings.listBusinessBookings(tenant, {
+      ...(status ? { status } : {}),
+      ...(locationId ? { locationId } : {}),
+      ...(staffProfileId ? { staffProfileId } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+    });
   }
   @Patch(":id/confirm")
   @RequirePermissions("BOOKINGS_MANAGE")
