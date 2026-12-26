@@ -10,7 +10,7 @@ import type { TenantContext } from "../organizations/organization.types.js";
 import { TenantIsolationGuard } from "../organizations/tenant-isolation.guard.js";
 import { PermissionsGuard } from "../organizations/permissions.guard.js";
 import { RequirePermissions } from "../organizations/require-permissions.decorator.js";
-import type {
+import {
   BusinessPolicyDto, BusinessProfileDto, ConfirmUploadDto, CreateLocationDto, CreateResourceDto, CreateServiceDto,
   CreateStaffDto, PresignUploadDto, SetWorkingHoursDto,
 } from "./business.dto.js";
