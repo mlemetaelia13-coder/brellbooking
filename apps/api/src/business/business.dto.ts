@@ -45,7 +45,7 @@ export class CreateServiceDto {
   @IsOptional() @IsInt() @Min(0) @Max(240) bufferAfterMinutes?: number;
   @IsOptional() @IsInt() @Min(0) @Max(10080) minLeadTimeMinutes?: number;
   @IsOptional() @IsInt() @Min(1) @Max(730) maxAdvanceDays?: number;
-  @IsOptional() @Matches(/^\\d{1,10}(\\.\\d{1,2})?$/) usdPrice?: string;
+  @IsOptional() @Matches(/^\d{1,10}(\.\d{1,2})?$/) usdPrice?: string;
   @Matches(/^\d{1,10}(\.\d{1,2})?$/) price!: string;
   @Matches(/^[A-Z]{3}$/) currency!: string;
   @IsOptional() @IsUUID() locationId?: string;
