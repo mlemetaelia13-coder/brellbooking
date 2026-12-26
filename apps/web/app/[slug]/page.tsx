@@ -2,26 +2,14 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Star } from "lucide-react";
 import Link from "next/link";
 import { PublicBusinessBooking, PublicBusinessHeader } from "../../components/public-business-booking";
+import type { Business } from "../../components/public-business-booking";
 
 export const dynamic = "force-dynamic";
-
-type BusinessData = {
-  slug: string;
-  name: string;
-  profile: { displayName: string; description?: string | null; category?: string | null; isVerified: boolean; timezone: string; logoUrl?: string | null; coverImageUrl?: string | null };
-  locations: { id: string; name: string; addressLine1?: string | null; city?: string | null; timezone: string }[];
-  services: { id: string; name: string; category?: string | null; description?: string | null; durationMinutes: number; bufferAfterMinutes: number; price: string; usdPrice?: string | null; currency: string; locationId?: string | null }[];
-  staff: { id: string; name: string; title?: string | null; bio?: string | null; avatarUrl?: string | null; locationId?: string | null }[];
-  photos: { id: string; url: string; altText?: string | null }[];
-  policy?: { cancellationTerms?: string | null; depositRequired: boolean; depositPercentage: number; requireApproval: boolean } | null;
-  rating: { average: number | null; count: number };
-  reviews: { id: string; customerName: string; rating: number; body?: string | null; createdAt: string }[];
-};
 
 export default async function PublicBusinessPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
-  let business: BusinessData;
+  let business: Business;
   try {
     const response = await fetch(base + "/api/public/businesses/" + encodeURIComponent(slug), { cache: "no-store" });
     if (response.status === 404) notFound();

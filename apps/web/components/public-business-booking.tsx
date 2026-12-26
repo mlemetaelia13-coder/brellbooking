@@ -7,7 +7,7 @@ type Location = { id: string; name: string; slug: string; addressLine1?: string 
 type Service = { id: string; name: string; category?: string | null; description?: string | null; durationMinutes: number; bufferAfterMinutes: number; price: string; usdPrice?: string | null; currency: string; locationId?: string | null };
 type Staff = { id: string; name: string; title?: string | null; bio?: string | null; avatarUrl?: string | null; locationId?: string | null };
 type Review = { id: string; customerName: string; rating: number; body?: string | null; createdAt: string };
-type Business = {
+export type Business = {
   slug: string; name: string;
   profile: { description?: string | null; category?: string | null; logoUrl?: string | null; coverImageUrl?: string | null; isVerified: boolean; timezone: string; defaultCurrency: string };
   locations: Location[]; services: Service[]; staff: Staff[];
@@ -16,6 +16,12 @@ type Business = {
   rating: { average: number | null; count: number }; reviews: Review[];
 };
 type Slot = { startAt: string; endAt: string };
+const bookingSteps: Array<{ label: string; index: number }> = [
+  { label: "Service & branch", index: 1 },
+  { label: "Specialist", index: 2 },
+  { label: "Time", index: 3 },
+  { label: "Your details", index: 4 },
+];
 type Hold = { bookingId: string; bookingReference: string; holdExpiresAt: string; status: string };
 
 function money(value: string | number, currency: string) {
@@ -142,7 +148,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
     <section id="book" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          {[["Service & branch",1],["Specialist",2],["Time",3],["Your details",4]].map(([label,index]) => (
+          {bookingSteps.map(({ label, index }) => (
             <div key={String(index)} className={"rounded-full px-3 py-2 text-[11px] font-bold " + (step === index ? "bg-brand-ocean text-white" : step > index ? "bg-brand-ocean/10 text-brand-ocean" : "bg-surface-secondary text-text-secondary")}>{String(index).padStart(2,"0")} · {label}</div>
           ))}
         </div>
