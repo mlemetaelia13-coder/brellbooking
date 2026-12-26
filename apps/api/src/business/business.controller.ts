@@ -35,7 +35,7 @@ export class BusinessController {
     @Body() body: BusinessProfileDto,
     @Req() request: Request,
   ) {
-    return this.business.saveProfile(tenant, { userId: user.sub, ipAddress: request.ip }, body);
+    return this.business.saveProfile(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body);
   }
 
   @Get("locations")
@@ -50,7 +50,7 @@ export class BusinessController {
     @CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload,
     @Body() body: CreateLocationDto, @Req() request: Request,
   ) {
-    return this.business.createLocation(tenant, { userId: user.sub, ipAddress: request.ip }, body);
+    return this.business.createLocation(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body);
   }
 
   @Post("locations/:id")
@@ -59,7 +59,7 @@ export class BusinessController {
     @CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload,
     @Param("id") id: string, @Body() body: CreateLocationDto, @Req() request: Request,
   ) {
-    return this.business.updateLocation(tenant, { userId: user.sub, ipAddress: request.ip }, id, body);
+    return this.business.updateLocation(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, id, body);
   }
 
   @Get("services")
@@ -74,7 +74,7 @@ export class BusinessController {
     @CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload,
     @Body() body: CreateServiceDto, @Req() request: Request,
   ) {
-    return this.business.createService(tenant, { userId: user.sub, ipAddress: request.ip }, body);
+    return this.business.createService(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body);
   }
 
   @Get("staff")
@@ -89,7 +89,7 @@ export class BusinessController {
     @CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload,
     @Body() body: CreateStaffDto, @Req() request: Request,
   ) {
-    return this.business.createStaff(tenant, { userId: user.sub, ipAddress: request.ip }, body);
+    return this.business.createStaff(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body);
   }
 
   @Get("working-hours/:locationId")
@@ -105,7 +105,7 @@ export class BusinessController {
     @Body() body: SetWorkingHoursDto, @Req() request: Request,
   ) {
     return this.business.setWorkingHours(
-      tenant, { userId: user.sub, ipAddress: request.ip }, body.locationId, body.hours,
+      tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body.locationId, body.hours,
     );
   }
 
@@ -121,7 +121,7 @@ export class BusinessController {
     @CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload,
     @Body() body: CreateResourceDto, @Req() request: Request,
   ) {
-    return this.business.createResource(tenant, { userId: user.sub, ipAddress: request.ip }, body);
+    return this.business.createResource(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body);
   }
 
   @Get("policy")
@@ -136,7 +136,7 @@ export class BusinessController {
     @CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload,
     @Body() body: BusinessPolicyDto, @Req() request: Request,
   ) {
-    return this.business.savePolicy(tenant, { userId: user.sub, ipAddress: request.ip }, body);
+    return this.business.savePolicy(tenant, { userId: user.sub, ipAddress: request.ip ?? null }, body);
   }
 
   @Post("uploads/presign")
