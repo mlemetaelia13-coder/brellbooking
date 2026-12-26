@@ -9,7 +9,7 @@ on:
       - preview
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: brellbook-preview-ci
@@ -64,3 +64,15 @@ jobs:
 
           test "$RESPONSE" = '{"status":"ok","service":"brellbook-api"}'
           curl --fail --silent http://127.0.0.1:4000/api/docs >/dev/null
+      - name: Commit initial lockfile to preview
+        if: github.event_name == 'push' && github.ref == 'refs/heads/preview'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+          else
+            git commit -m "chore: add pnpm lockfile"
+            git push origin HEAD:preview
+          fi
