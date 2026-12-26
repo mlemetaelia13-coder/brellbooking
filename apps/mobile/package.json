@@ -31,7 +31,10 @@
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-web": "~0.22.0",
-    "react-native-svg": "15.16.1"
+    "react-native-svg": "15.16.1",
+    "expo-auth-session": "~59.0.0",
+    "expo-crypto": "~59.0.0",
+    "expo-secure-store": "~59.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
