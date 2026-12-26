@@ -1,6 +1,9 @@
+import { useId } from "react";
 import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
 
 export function BrellBookIcon({ size = 40 }: { size?: number }) {
+  const gradientId = `bbGrad${useId().replace(/:/g, "")}`;
+
   return (
     <Svg
       width={size}
@@ -11,7 +14,7 @@ export function BrellBookIcon({ size = 40 }: { size?: number }) {
     >
       <Defs>
         <LinearGradient
-          id="bbGrad"
+          id={gradientId}
           x1="120"
           y1="920"
           x2="904"
@@ -24,7 +27,7 @@ export function BrellBookIcon({ size = 40 }: { size?: number }) {
         </LinearGradient>
       </Defs>
 
-      <Rect width="1024" height="1024" rx="228" fill="url(#bbGrad)" />
+      <Rect width="1024" height="1024" rx="228" fill={`url(#${gradientId})`} />
 
       <Path
         d="M312 436V312C312 267.817 347.817 232 392 232H556C655.411 232 736 312.589 736 412C736 462.662 715.075 508.436 681.414 541.157C719.242 574.982 744 624.186 744 679C744 781.173 661.173 864 559 864H392C347.817 864 312 828.183 312 784V524"
