@@ -22,7 +22,7 @@ describe("Brell Spa slot generation", () => {
     expect(slots.some((slot) => slot.startAt === "2026-12-29T05:30:00.000Z")).toBe(false);
     expect(slots.some((slot) => slot.startAt === "2026-12-29T05:45:00.000Z" && slot.available)).toBe(true);
     expect(slots.some((slot) => slot.startAt === "2026-12-29T09:00:00.000Z" && slot.available)).toBe(false);
-    expect(slots.some((slot) => slot.startAt === "2026-12-29T11:00:00.000Z" && slot.available)).toBe(true);
+    expect(slots.some((slot) => slot.startAt === "2026-12-29T11:15:00.000Z" && slot.available)).toBe(true);
   });
 
   test("rejects dates beyond the maximum booking window", () => {

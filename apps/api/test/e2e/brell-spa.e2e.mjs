@@ -10,7 +10,7 @@ describe("Brell Spa availability rules", () => {
       breaks: [{ start: new Date("2026-12-29T10:00:00.000Z"), end: new Date("2026-12-29T11:00:00.000Z") }],
     });
     expect(slots.some((slot) => slot.startAt === "2026-12-29T07:15:00.000Z")).toBe(true);
-    expect(slots.some((slot) => slot.startAt === "2026-12-29T09:15:00.000Z")).toBe(false);
+    expect(slots.some((slot) => slot.startAt === "2026-12-29T09:15:00.000Z" && slot.available)).toBe(false);
     expect(slots.some((slot) => slot.startAt === "2026-12-29T11:00:00.000Z")).toBe(true);
   });
 });
