@@ -246,6 +246,56 @@ export class OrganizationsService {
     return updated;
   }
 
+  async setActiveOrganization(userId: string, sessionId: string, organizationId: string | null) {
+    this.prisma.assertConfigured();
+    if (organizationId) {
+      const direct = await this.prisma.organizationMember.findUnique({
+        where: { userId_organizationId: { userId, organizationId } },
+        select: { status: true },
+      });
+      if (direct?.status !== "ACTIVE") {
+        const agencyAccess = await this.prisma.agencyClientAccess.findFirst({
+          where: {
+            clientOrgId: organizationId,
+            status: "ACTIVE",
+            agencyOrg: {
+              members: {
+                some: {
+                  userId,
+                  status: "ACTIVE",
+                  role: { in: [OrganizationRole.OWNER, OrganizationRole.ADMIN] },
+                },
+              },
+            },
+          },
+          select: { id: true },
+        });
+        if (!agencyAccess) {
+          throw new ForbiddenException("You cannot switch to a workspace you do not have active access to.");
+        }
+      }
+    }
+
+    const updated = await this.prisma.session.updateMany({
+      where: {
+        id: sessionId,
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      data: { activeOrganizationId: organizationId },
+    });
+    if (updated.count !== 1) throw new ForbiddenException("The current session is no longer active.");
+
+    await this.audit.record({
+      actorUserId: userId,
+      organizationId,
+      action: "ACTIVE_ORGANIZATION_CHANGED",
+      metadata: { activeOrganizationId: organizationId },
+    });
+    return { activeOrganizationId: organizationId };
+  }
+
   async revokeAgencyLink(
     tenant: TenantContext,
     actorUserId: string,

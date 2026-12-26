@@ -1,4 +1,4 @@
-import { IsArray, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ArrayMaxSize, ArrayUnique } from "class-validator";
+import { IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ArrayMaxSize, ArrayUnique } from "class-validator";
 
 export class CreateOrganizationDto {
   @IsString()
@@ -48,4 +48,10 @@ export class ApproveAgencyLinkDto {
   @ArrayUnique()
   @IsString({ each: true })
   delegatedPermissions?: string[];
+}
+
+export class SetActiveOrganizationDto {
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string | null;
 }
