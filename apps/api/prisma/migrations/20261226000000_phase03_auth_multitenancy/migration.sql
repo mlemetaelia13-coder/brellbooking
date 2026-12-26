@@ -97,7 +97,6 @@ CREATE TABLE "organization_members" (
   "user_id" UUID NOT NULL,
   "organization_id" UUID NOT NULL,
   "role" "OrganizationRole" NOT NULL DEFAULT 'STAFF',
-  "branch_scope" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   "status" "MembershipStatus" NOT NULL DEFAULT 'ACTIVE',
   "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
