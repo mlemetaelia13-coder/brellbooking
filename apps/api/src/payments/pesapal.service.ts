@@ -110,15 +110,17 @@ export class PesapalService {
     if (status.merchant_reference && status.merchant_reference !== payment.merchantReference) throw new ConflictException("Pesapal merchant reference does not match the payment record.");
     if (status.amount !== undefined && Math.abs(status.amount - Number(payment.amount)) > 0.01) throw new ConflictException("Pesapal payment amount does not match the expected amount.");
     if (status.currency && status.currency.trim() !== payment.currency.trim()) throw new ConflictException("Pesapal payment currency does not match the expected currency.");
-    if (payment.status === "COMPLETED") return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200 };
+    if (payment.status === "COMPLETED") return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "COMPLETED", bookingReference: payment.booking.bookingReference };
     if (status.status_code === 1) {
       await this.bookings.markPaymentCompleted(payment.bookingId, payment.id, status as Record<string, unknown>);
+      return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "COMPLETED", bookingReference: payment.booking.bookingReference };
     } else if (status.status_code && status.status_code > 1) {
       await this.prisma.paymentTransaction.update({ where: { id: payment.id }, data: { status: "FAILED", rawStatus: status as Prisma.InputJsonValue } });
+      return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "FAILED", bookingReference: payment.booking.bookingReference };
     } else {
       await this.prisma.paymentTransaction.update({ where: { id: payment.id }, data: { status: "PENDING", rawStatus: status as Prisma.InputJsonValue } });
     }
-    return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200 };
+    return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "PENDING", bookingReference: payment.booking.bookingReference };
   }
 
   async getTransactionStatus(trackingId: string) {

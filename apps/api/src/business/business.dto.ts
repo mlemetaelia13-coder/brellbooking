@@ -41,6 +41,11 @@ export class CreateServiceDto {
   @IsOptional() @IsString() @MaxLength(80) category?: string;
   @IsInt() @Min(5) @Max(1440) durationMinutes!: number;
   @IsOptional() @IsInt() @Min(0) @Max(240) bufferMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(240) bufferBeforeMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(240) bufferAfterMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(10080) minLeadTimeMinutes?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(730) maxAdvanceDays?: number;
+  @IsOptional() @Matches(/^\\d{1,10}(\\.\\d{1,2})?$/) usdPrice?: string;
   @Matches(/^\d{1,10}(\.\d{1,2})?$/) price!: string;
   @Matches(/^[A-Z]{3}$/) currency!: string;
   @IsOptional() @IsUUID() locationId?: string;
@@ -83,6 +88,10 @@ export class BusinessPolicyDto {
   @IsOptional() @IsInt() @Min(0) @Max(720) cancellationWindowHours?: number;
   @IsOptional() @IsInt() @Min(0) @Max(8760) minimumAdvanceHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(730) maximumAdvanceDays?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(240) bufferBeforeMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(240) bufferAfterMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(10080) minLeadTimeMinutes?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(730) maxAdvanceDays?: number;
   @IsOptional() @IsBoolean() allowReschedule?: boolean;
   @IsOptional() @IsBoolean() requireApproval?: boolean;
   @IsOptional() @IsBoolean() depositRequired?: boolean;

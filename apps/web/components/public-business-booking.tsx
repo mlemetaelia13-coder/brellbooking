@@ -41,6 +41,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function PublicBusinessBooking({ business }: { business: Business }) {
   const [serviceId, setServiceId] = useState(business.services[0]?.id || "");
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("serviceItemId");
+    if (requested && business.services.some((item) => item.id === requested)) setServiceId(requested);
+  }, [business.services]);
   const [locationId, setLocationId] = useState(business.locations[0]?.id || "");
   const [staffId, setStaffId] = useState("any");
   const [date, setDate] = useState(localDate());

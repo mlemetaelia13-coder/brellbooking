@@ -141,12 +141,21 @@ export class BusinessService {
 
   async createService(tenant: TenantContext, actor: Actor, input: {
     name: string; description?: string; category?: string; durationMinutes: number;
-    bufferMinutes?: number; price: string; currency: string; locationId?: string;
+    bufferMinutes?: number; bufferBeforeMinutes?: number; bufferAfterMinutes?: number;
+    minLeadTimeMinutes?: number; maxAdvanceDays?: number; usdPrice?: string;
+    price: string; currency: string; locationId?: string;
   }) {
     this.assertBusiness(tenant);
     await this.assertLocation(tenant, input.locationId);
     const service = await this.prisma.serviceItem.create({
-      data: { organizationId: tenant.id, ...input, price: input.price },
+      data: {
+        organizationId: tenant.id, ...input, price: input.price,
+        bufferBeforeMinutes: input.bufferBeforeMinutes ?? 0,
+        bufferAfterMinutes: input.bufferAfterMinutes ?? input.bufferMinutes ?? 15,
+        minLeadTimeMinutes: input.minLeadTimeMinutes ?? 60,
+        maxAdvanceDays: input.maxAdvanceDays ?? 60,
+        ...(input.usdPrice !== undefined ? { usdPrice: input.usdPrice } : {}),
+      },
     });
     await this.audit.record({
       actorUserId: actor.userId, organizationId: tenant.id, ipAddress: actor.ipAddress ?? null,
@@ -263,6 +272,7 @@ export class BusinessService {
 
   async savePolicy(tenant: TenantContext, actor: Actor, input: {
     cancellationWindowHours?: number; minimumAdvanceHours?: number; maximumAdvanceDays?: number;
+    bufferBeforeMinutes?: number; bufferAfterMinutes?: number; minLeadTimeMinutes?: number; maxAdvanceDays?: number;
     allowReschedule?: boolean; requireApproval?: boolean; depositRequired?: boolean;
     depositPercentage?: number; cancellationTerms?: string;
   }) {
