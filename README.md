@@ -41,6 +41,7 @@ BrellBook is a multi-platform universal booking, travel and hospitality platform
 - Feature branches merge into preview through pull requests.
 - Promote reviewed preview changes to main through an explicit release pull request.
 - CI is configured only for pushes to preview and pull requests targeting preview.
+- CI runs install with the committed pnpm lockfile, lint, typecheck, build and API health/Swagger smoke tests.
 - No deployment workflow is configured.
 
 GitHub's connected integration in this workspace cannot change the repository default branch or apply branch protection rulesets. Follow .github/BRANCH-GOVERNANCE.md to set preview as the default branch and protect main in repository settings. A legacy Git branch named production is retained but is not the production release branch; the Neon environments remain production and preview.
@@ -65,7 +66,7 @@ git fetch origin
 git switch preview
 git pull --ff-only origin preview
 cp .env.example .env
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ~~~
 
@@ -78,7 +79,7 @@ git fetch origin
 git switch preview
 git pull --ff-only origin preview
 Copy-Item .env.example .env
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ~~~
 
@@ -97,7 +98,7 @@ pnpm typecheck
 pnpm build
 ~~~
 
-The first pnpm install creates pnpm-lock.yaml. Commit that generated lockfile to preview; then change the CI install step to pnpm install --frozen-lockfile for reproducible builds.
+The GitHub Actions preview workflow additionally starts the compiled API and verifies the health and Swagger endpoints. Native signed APK/IPA generation and real-device testing are separate EAS/store steps and are not claimed by the JavaScript bundle export.
 
 ## Documentation
 
@@ -107,4 +108,4 @@ The first pnpm install creates pnpm-lock.yaml. Commit that generated lockfile to
 
 ## Current status
 
-Phase 01 scaffolding is being added on preview. No production deployment has been triggered. The business workflows, booking lifecycle, persistence integrations, payment integrations and store submission assets are separate subsequent phases.
+Phase 01 scaffolding and CI quality gates are in place on preview. Production has not been deployed. Business workflows, booking lifecycle, persistence integrations, payment integrations and store submission assets are separate subsequent phases.
