@@ -31,9 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
+          # Enable pnpm caching after pnpm-lock.yaml has been generated and committed.
       - name: Install dependencies
-        # Switch to --frozen-lockfile after generating and committing pnpm-lock.yaml.
         run: pnpm install --no-frozen-lockfile
       - name: Lint
         run: pnpm lint
