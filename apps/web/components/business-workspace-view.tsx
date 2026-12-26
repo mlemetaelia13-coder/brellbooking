@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "./theme-toggle";
-import { authGet, authPost } from "../../lib/auth-api";
+import { authGet, authPost } from "../lib/auth-api";
 
 type Profile = {
   displayName: string; legalName?: string | null; description?: string | null; category?: string | null;
