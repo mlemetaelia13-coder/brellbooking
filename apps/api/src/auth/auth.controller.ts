@@ -29,7 +29,9 @@ import type { AccessTokenPayload, AuthBundle, RequestMeta } from "./auth.types.j
 
 function requestMeta(request: Request): RequestMeta {
   return {
-    userAgent: Array.isArray(request.headers["user-agent"])\n      ? request.headers["user-agent"].join(" ").slice(0, 512)\n      : request.headers["user-agent"] ?? null,
+    userAgent: Array.isArray(request.headers["user-agent"])
+      ? request.headers["user-agent"].join(" ").slice(0, 512)
+      : request.headers["user-agent"] ?? null,
     ipAddress: request.ip ?? request.socket.remoteAddress ?? null,
   };
 }
