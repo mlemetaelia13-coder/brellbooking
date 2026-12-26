@@ -209,7 +209,7 @@ export class BookingsService {
         where: { id: booking.id, organizationId: organization.id, status: "HELD", holdExpiresAt: { gt: new Date() } },
         data: {
           customerName: input.customerName, customerEmail: input.customerEmail.toLowerCase(),
-          customerPhone: input.customerPhone, notes: input.notes, paymentRequired, status: nextStatus,
+          customerPhone: input.customerPhone, ...(input.notes !== undefined ? { notes: input.notes } : {}), paymentRequired, status: nextStatus,
           passCode: nextStatus === "CONFIRMED" ? booking.bookingReference : null,
           holdExpiresAt: paymentRequired ? new Date(Date.now() + HOLD_DURATION_MS) : null,
         },
@@ -226,12 +226,10 @@ export class BookingsService {
 
   async markPaymentCompleted(bookingId: string, transactionId: string, providerData: Record<string, unknown>) {
     const completedNow = await this.prisma.$transaction(async (tx) => {
-      const booking = await tx.booking.findUnique({ where: { id: bookingId } });
-      if (!booking) throw new NotFoundException("Booking associated with this payment was not found.");
       const transaction = await tx.paymentTransaction.findUnique({ where: { id: transactionId } });
-      if (!transaction || transaction.status === "COMPLETED") return false;
-      await tx.paymentTransaction.update({
-        where: { id: transactionId },
+      if (!transaction) throw new NotFoundException("Payment transaction was not found.");
+      const claimed = await tx.paymentTransaction.updateMany({
+        where: { id: transactionId, status: { not: "COMPLETED" } },
         data: {
           status: "COMPLETED", completedAt: new Date(),
           paymentMethod: typeof providerData.payment_method === "string" ? providerData.payment_method : null,
@@ -240,6 +238,9 @@ export class BookingsService {
           rawStatus: providerData as never,
         },
       });
+      if (claimed.count !== 1) return false;
+      const booking = await tx.booking.findUnique({ where: { id: bookingId } });
+      if (!booking) throw new NotFoundException("Booking associated with this payment was not found.");
       if (booking.status === "PENDING_PAYMENT" || booking.status === "HELD") {
         const policy = await tx.businessPolicy.findUnique({ where: { organizationId: booking.organizationId } });
         const target = policy?.requireApproval ? "PENDING_APPROVAL" : "CONFIRMED";
@@ -340,7 +341,7 @@ export class BookingsService {
       const updated = await tx.booking.update({ where: { id }, data: { startsAt: startAt, endsAt: endAt, staffProfileId: staffId } });
       await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
       await tx.bookingAllocation.create({ data: { bookingId: id, organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: booking.status } });
-      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: booking.status, actorUserId: userId, actorType: "MERCHANT", reason, metadata: { rescheduledTo: startAt.toISOString() } } });
+      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: booking.status, actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { rescheduledTo: startAt.toISOString() } } });
       return updated;
     });
     await this.notifications.enqueueBookingEvent(result, "BOOKING_RESCHEDULED", { startsAt: startAt.toISOString() });
@@ -356,7 +357,7 @@ export class BookingsService {
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.booking.update({ where: { id }, data: { status: "CANCELLED", holdExpiresAt: null } });
       await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
-      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CANCELLED", actorUserId: userId, actorType: "MERCHANT", reason, metadata: { refundEligible } } });
+      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CANCELLED", actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { refundEligible } } });
       return updated;
     });
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, refundEligible });
@@ -403,7 +404,9 @@ export class BookingsService {
 }
 
 function localTimeToUtc(date: string, time: string, timezone: string): Date {
-  const [year, month, day] = date.split("-").map(Number);
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
   const [hour, minute] = time.split(":").map(Number);
   const wallTime = Date.UTC(year, month - 1, day, hour, minute);
   let candidate = wallTime;

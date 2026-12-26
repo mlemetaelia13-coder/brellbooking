@@ -14,7 +14,8 @@
     "prisma:migrate:dev": "prisma migrate dev --schema prisma/schema.prisma",
     "prisma:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "test:e2e": "pnpm prisma:generate && pnpm build && node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.e2e.config.cjs --runInBand",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "prisma:seed:brell-spa": "tsx prisma/seed-brell-spa.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma"

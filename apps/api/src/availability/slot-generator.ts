@@ -14,7 +14,9 @@ function minutes(value: string): number {
 }
 
 function zonedDateTimeToUtc(date: string, time: string, timezone: string): Date {
-  const [year, month, day] = date.split("-").map(Number);
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
   const [hour, minute] = time.split(":").map(Number);
   const wallTime = Date.UTC(year, month - 1, day, hour, minute, 0);
   let candidate = wallTime;
