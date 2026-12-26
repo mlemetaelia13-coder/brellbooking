@@ -41,13 +41,15 @@ async function proxyApiRequest(request: Request, context: RouteContext): Promise
     requestHeaders.delete("accept-encoding");
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
-    const upstream = await fetch(apiUrl, {
+    const upstreamRequest: RequestInit = {
       method: request.method,
       headers: requestHeaders,
-      body: hasBody ? await request.arrayBuffer() : undefined,
       cache: "no-store",
       redirect: "manual",
-    });
+    };
+    if (hasBody) upstreamRequest.body = await request.arrayBuffer();
+
+    const upstream = await fetch(apiUrl, upstreamRequest);
 
     const responseHeaders = new Headers();
     upstream.headers.forEach((value, key) => {
