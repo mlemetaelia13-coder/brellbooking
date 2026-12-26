@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "preview", "production"]).default("development"),
+  VERCEL_ENV: z.enum(["development", "preview", "production"]).optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CORS_ORIGINS: z
     .string()
@@ -26,7 +27,10 @@ export const envSchema = z.object({
   R2_BUCKET_NAME: z.string().optional(),
   R2_PUBLIC_BASE_URL: z.string().url().optional(),
 }).superRefine((value, context) => {
-  if (value.NODE_ENV !== "production") return;
+  // Vercel sets NODE_ENV=production for both Preview and Production builds.
+  // VERCEL_ENV is the authoritative deployment target at runtime.
+  const deploymentEnvironment = value.VERCEL_ENV ?? value.NODE_ENV;
+  if (deploymentEnvironment !== "production") return;
   const required: Array<keyof typeof value> = [
     "DATABASE_URL",
     "DIRECT_URL",
