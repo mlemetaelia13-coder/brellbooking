@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { BlurView } from "expo-blur";
+import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrellBookIcon } from "./brellbook-icon";
 import { ThemeToggle } from "./theme-toggle";
@@ -19,6 +21,7 @@ export function AuthShell({
 }) {
   const { theme } = useAppTheme();
   const colors = getMobileTheme(theme).colors;
+  const supportsNativeGlass = Platform.OS === "ios" && isGlassEffectAPIAvailable();
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]} edges={["top", "bottom"]}>
@@ -32,8 +35,30 @@ export function AuthShell({
           <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
         </View>
-        <View style={[styles.card, { backgroundColor: colors.glassSurface, borderColor: colors.glassBorder }]}>
-          {children}
+        <View
+          style={[
+            styles.cardFrame,
+            { backgroundColor: colors.glassSurface, borderColor: colors.glassBorder },
+          ]}
+        >
+          <View pointerEvents="none" style={styles.cardBackdrop}>
+            {supportsNativeGlass ? (
+              <GlassView
+                colorScheme={theme}
+                glassEffectStyle="regular"
+                tintColor={theme === "dark" ? "#14161A" : "#FFFFFF"}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : (
+              <BlurView
+                tint={theme === "dark" ? "dark" : "light"}
+                intensity={Platform.OS === "android" ? 68 : 44}
+                experimentalBlurMethod="dimezisBlurView"
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+          </View>
+          <View style={styles.cardContent}>{children}</View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -50,5 +75,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 10, fontFamily: "Manrope_800ExtraBold", letterSpacing: 1.8 },
   title: { marginTop: 10, textAlign: "center", fontSize: 25, lineHeight: 32, fontFamily: "Manrope_800ExtraBold", letterSpacing: -0.8 },
   subtitle: { marginTop: 7, textAlign: "center", fontSize: 12, lineHeight: 18, fontFamily: "Manrope_400Regular" },
-  card: { width: "100%", maxWidth: 440, alignSelf: "center", borderRadius: 21, borderWidth: 1, padding: 20 },
+  cardFrame: { width: "100%", maxWidth: 440, alignSelf: "center", borderRadius: 21, borderWidth: 1, overflow: "hidden" },
+  cardBackdrop: { ...StyleSheet.absoluteFillObject },
+  cardContent: { padding: 20 },
 });

@@ -84,6 +84,7 @@ export class TenantIsolationGuard implements CanActivate {
         type: direct.organization.type,
         accessMode: "DIRECT",
         role: direct.role,
+        branchScope: direct.branchScope,
         permissions: permissionsForRole(direct.role),
       };
       request.tenant = tenant;
@@ -131,6 +132,7 @@ export class TenantIsolationGuard implements CanActivate {
         accessMode: "AGENCY",
         role: agencyRole,
         agencyOrgId: agencyAccess.agencyOrgId,
+        branchScope: [],
         permissions: agencyAccess.delegatedPermissions,
       } satisfies TenantContext;
       return true;

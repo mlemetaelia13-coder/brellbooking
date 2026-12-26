@@ -1,3 +1,4 @@
+import { Transform } from "class-transformer";
 import {
   IsEmail,
   IsIn,
@@ -20,6 +21,9 @@ export class RegisterDto {
   email!: string;
 
   @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === "string" ? value.replace(/[\s()-]/g, "") : value,
+  )
   @IsString()
   @Matches(/^\+[1-9]\d{7,14}$/)
   phone?: string;
