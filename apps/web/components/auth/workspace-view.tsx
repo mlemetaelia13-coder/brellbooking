@@ -117,6 +117,11 @@ export function WorkspaceView() {
           ) : null}
         </div>
 
+        {active?.organization.type === "BUSINESS" ? (
+          <button type="button" onClick={() => router.push("/workspace/business")} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-ocean px-4 text-sm font-bold text-white">
+            <Building2 size={16} /> Manage business
+          </button>
+        ) : null}
         <div className="mt-5 flex flex-wrap gap-3">
           <button type="button" onClick={() => setShowCreate((value) => !value)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-ocean px-4 text-sm font-bold text-white"><Plus size={16} /> Create workspace</button>
           <button type="button" onClick={() => void load()} className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold text-text-secondary hover:text-text-primary">Refresh list</button>

@@ -122,6 +122,11 @@ export default function WorkspaceScreen() {
           ) : null}
         </View>
 
+        {active?.organization.type === "BUSINESS" ? (
+          <Pressable onPress={() => router.push("/business")} style={[styles.primaryButton, { marginTop: 16 }]}>
+            <Building2 color="#FFFFFF" size={17} /><Text style={styles.primaryText}>Manage business</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.actions}>
           <Pressable onPress={() => setShowCreate((value) => !value)} style={styles.primaryButton}><Plus color="#FFFFFF" size={17} /><Text style={styles.primaryText}>Create workspace</Text></Pressable>
           <Pressable onPress={() => void load()} style={[styles.secondaryButton, { borderColor: colors.border }]}><Text style={[styles.secondaryText, { color: colors.textSecondary }]}>Refresh</Text></Pressable>

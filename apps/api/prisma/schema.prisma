@@ -137,6 +137,13 @@ model Organization {
   sessions       Session[]              @relation("ActiveOrganizationSessions")
   invites        OrganizationInvite[]
   auditEvents    SecurityAuditLog[]
+  businessProfile BusinessProfile?
+  locations BusinessLocation[]
+  services ServiceItem[]
+  staffProfiles StaffProfile[]
+  workingHours WorkingHours[]
+  resources ResourceItem[]
+  policy BusinessPolicy?
 
   @@index([ownerId])
   @@map("organizations")
@@ -220,4 +227,157 @@ model AuthRateLimitBucket {
 
   @@index([resetAt])
   @@map("auth_rate_limit_buckets")
+}
+
+
+model BusinessProfile {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @unique @map("organization_id") @db.Uuid
+  displayName    String       @map("display_name") @db.VarChar(160)
+  legalName      String?      @map("legal_name") @db.VarChar(160)
+  description    String?      @db.VarChar(1200)
+  category       String?      @db.VarChar(80)
+  email          String?      @db.VarChar(320)
+  phone          String?      @db.VarChar(32)
+  website        String?      @db.VarChar(255)
+  logoUrl        String?      @map("logo_url") @db.Text
+  coverImageUrl  String?      @map("cover_image_url") @db.Text
+  countryCode    String       @default("TZ") @map("country_code") @db.Char(2)
+  defaultCurrency String      @default("TZS") @map("default_currency") @db.Char(3)
+  timezone       String       @default("Africa/Dar_es_Salaam") @db.VarChar(80)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("business_profiles")
+}
+
+model BusinessLocation {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String       @db.VarChar(160)
+  slug           String       @db.VarChar(100)
+  addressLine1   String?      @map("address_line_1") @db.VarChar(200)
+  addressLine2   String?      @map("address_line_2") @db.VarChar(200)
+  city           String?      @db.VarChar(100)
+  region         String?      @db.VarChar(100)
+  postalCode     String?      @map("postal_code") @db.VarChar(24)
+  countryCode    String       @default("TZ") @map("country_code") @db.Char(2)
+  phone          String?      @db.VarChar(32)
+  email          String?      @db.VarChar(320)
+  timezone       String       @default("Africa/Dar_es_Salaam") @db.VarChar(80)
+  currency       String       @default("TZS") @db.Char(3)
+  isPrimary      Boolean      @default(false) @map("is_primary")
+  isActive       Boolean      @default(true) @map("is_active")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  services       ServiceItem[]
+  staffProfiles  StaffProfile[]
+  workingHours   WorkingHours[]
+  resources      ResourceItem[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, isActive, isPrimary])
+  @@map("business_locations")
+}
+
+model ServiceItem {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  locationId      String?          @map("location_id") @db.Uuid
+  name            String           @db.VarChar(160)
+  description     String?          @db.VarChar(1200)
+  category        String?          @db.VarChar(80)
+  durationMinutes Int              @map("duration_minutes")
+  bufferMinutes   Int              @default(0) @map("buffer_minutes")
+  price           Decimal          @db.Decimal(12, 2)
+  currency        String           @default("TZS") @db.Char(3)
+  isActive        Boolean          @default(true) @map("is_active")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location        BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, isActive, name])
+  @@index([locationId, isActive])
+  @@map("service_items")
+}
+
+model StaffProfile {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  locationId     String?          @map("location_id") @db.Uuid
+  name           String           @db.VarChar(120)
+  title          String?          @db.VarChar(100)
+  email          String?          @db.VarChar(320)
+  phone          String?          @db.VarChar(32)
+  bio            String?          @db.VarChar(800)
+  avatarUrl      String?          @map("avatar_url") @db.Text
+  isActive       Boolean          @default(true) @map("is_active")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location       BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  workingHours   WorkingHours[]
+
+  @@index([organizationId, isActive, name])
+  @@index([locationId, isActive])
+  @@map("staff_profiles")
+}
+
+model WorkingHours {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  locationId     String          @map("location_id") @db.Uuid
+  staffProfileId String?         @map("staff_profile_id") @db.Uuid
+  dayOfWeek      Int             @map("day_of_week")
+  opensAt        String          @default("09:00") @map("opens_at") @db.VarChar(5)
+  closesAt       String          @default("17:00") @map("closes_at") @db.VarChar(5)
+  isClosed       Boolean         @default(false) @map("is_closed")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location       BusinessLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staffProfile   StaffProfile?   @relation(fields: [staffProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, staffProfileId, dayOfWeek])
+  @@index([organizationId, locationId, dayOfWeek])
+  @@map("working_hours")
+}
+
+model ResourceItem {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  locationId     String?          @map("location_id") @db.Uuid
+  name           String           @db.VarChar(120)
+  type           String           @default("GENERAL") @db.VarChar(40)
+  capacity       Int              @default(1)
+  isActive       Boolean          @default(true) @map("is_active")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location       BusinessLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, isActive, name])
+  @@index([locationId, isActive])
+  @@map("resource_items")
+}
+
+model BusinessPolicy {
+  id                       String       @id @default(uuid()) @db.Uuid
+  organizationId           String       @unique @map("organization_id") @db.Uuid
+  cancellationWindowHours  Int          @default(24) @map("cancellation_window_hours")
+  minimumAdvanceHours      Int          @default(1) @map("minimum_advance_hours")
+  maximumAdvanceDays       Int          @default(90) @map("maximum_advance_days")
+  allowReschedule          Boolean      @default(true) @map("allow_reschedule")
+  requireApproval          Boolean      @default(false) @map("require_approval")
+  depositRequired          Boolean      @default(false) @map("deposit_required")
+  depositPercentage        Int          @default(0) @map("deposit_percentage")
+  cancellationTerms        String?      @map("cancellation_terms") @db.VarChar(1200)
+  createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("business_policies")
 }

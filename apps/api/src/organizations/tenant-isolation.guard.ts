@@ -25,6 +25,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, string[]> = {
     "EDIT_SERVICES",
     "VIEW_FINANCE",
     "TEAM_READ",
+    "TEAM_MANAGE",
   ],
   MANAGER: [
     "ORG_READ",

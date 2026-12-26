@@ -68,7 +68,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
 export async function authPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const endpoint = path.replace(/^\//, "");
-  const requiresAuth = endpoint.startsWith("organizations/") || endpoint === "auth/me";
+  const requiresAuth = endpoint.startsWith("organizations/") || endpoint.startsWith("business/") || endpoint === "auth/me";
 
   if (requiresAuth && Platform.OS !== "web" && !accessToken) {
     await refreshSession();

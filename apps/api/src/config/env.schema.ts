@@ -20,6 +20,11 @@ export const envSchema = z.object({
   WEB_APP_URL: z.string().url().default("http://localhost:3000"),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  R2_ACCOUNT_ID: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET_NAME: z.string().optional(),
+  R2_PUBLIC_BASE_URL: z.string().url().optional(),
 }).superRefine((value, context) => {
   if (value.NODE_ENV !== "production") return;
   const required: Array<keyof typeof value> = [
