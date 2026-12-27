@@ -91,7 +91,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
     const params = new URLSearchParams({ locationId, serviceItemId: serviceId, date });
     if (staffId !== "any") params.set("staffProfileId", staffId);
     request<{ slots: Slot[] }>("/api/public/businesses/" + encodeURIComponent(business.slug) + "/availability?" + params.toString())
-      .then((data) => { if (!cancelled) { setSlots(data.slots); setSelectedSlot(""); } })
+      .then((data) => { if (!cancelled) { setSlots(data.slots); setSelectedSlot(""); setConflictRecovery(false); } })
       .catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load available times."); })
       .finally(() => { if (!cancelled) setSlotLoading(false); });
     return () => { cancelled = true; };
@@ -175,7 +175,6 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
         "/api/public/businesses/" + encodeURIComponent(business.slug) + "/bookings/" + hold.bookingId + "/checkout",
         { method: "POST", headers: { "Idempotency-Key": checkoutIdempotencyKey.current }, body: JSON.stringify(customer) },
       );
-      checkoutIdempotencyKey.current = null;
       if (saved.paymentRequired) {
         const payment = await request<{ redirectUrl: string }>("/api/payments/pesapal/initiate", {
           method: "POST", body: JSON.stringify({ bookingId: saved.bookingId }),
@@ -247,7 +246,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
               <label className="mt-5 block text-xs font-bold">Appointment date<input type="date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-border bg-canvas px-3 text-sm"/></label>
               <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-extrabold">Available time slots</h3><span className="text-[11px] text-text-secondary">{prettyDate(date)}</span></div>
               {conflictRecovery ? <div role="alert" className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-xs text-amber-800 dark:text-amber-200">That slot was just taken. Choose one of the nearest available times below.</div> : null}
-              {slotLoading ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Array.from({length:6},(_,i)=><div key={i} className="h-11 animate-pulse rounded-xl bg-surface-secondary"/>)}</div> : slots.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map((slot) => <button key={slot.startAt} onClick={() => { setSelectedSlot(slot.startAt); setConflictRecovery(false); setError(""); }} className={"min-h-11 rounded-xl border px-3 text-xs font-bold " + (selectedSlot===slot.startAt ? "border-brand-ocean bg-brand-ocean text-white" : "border-border hover:border-brand-ocean")}>{timeLabel(slot.startAt)}</button>)}</div> : <p className="mt-3 rounded-xl bg-surface-secondary p-4 text-sm text-text-secondary">No available times for this date. Try another day or specialist.</p>}
+              {slotLoading ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Array.from({length:6},(_,i)=><div key={i} className="h-11 animate-pulse rounded-xl bg-surface-secondary"/>)}</div> : slots.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map((slot) => <button key={slot.startAt} onClick={() => { if (selectedSlot !== slot.startAt) holdIdempotencyKey.current = null; setSelectedSlot(slot.startAt); setConflictRecovery(false); setError(""); }} className={"min-h-11 rounded-xl border px-3 text-xs font-bold " + (selectedSlot===slot.startAt ? "border-brand-ocean bg-brand-ocean text-white" : "border-border hover:border-brand-ocean")}>{timeLabel(slot.startAt)}</button>)}</div> : <p className="mt-3 rounded-xl bg-surface-secondary p-4 text-sm text-text-secondary">No available times for this date. Try another day or specialist.</p>}
               <div className="mt-6 flex gap-2"><button onClick={() => setStep(2)} className="min-h-12 rounded-xl border border-border px-5 text-sm font-bold">Back</button><button onClick={() => void reserveSlot()} disabled={!selectedSlot || busy || slotLoading} className="min-h-12 flex-1 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Holding your slot…" : "Hold this time for 10 min"}</button></div>
             </> : null}
             {step === 4 && hold ? <>

@@ -17,10 +17,21 @@ export type MobileBookingState = {
   locationName?: string;
 };
 
-export function BookingStateCard({ booking, children, onPress }: {
+export type MobileBookingStateActions = {
+  onCompletePayment?: () => void;
+  onCancelHold?: () => void;
+  onReschedule?: () => void;
+  onCancelBooking?: () => void;
+  onBookAgain?: () => void;
+  onDownloadReceipt?: () => void;
+  onLeaveReview?: () => void;
+};
+
+export function BookingStateCard({ booking, children, onPress, actions }: {
   booking: MobileBookingState;
   children?: ReactNode;
   onPress?: () => void;
+  actions?: MobileBookingStateActions;
 }) {
   const { theme } = useAppTheme();
   const colors = getMobileTheme(theme).colors;
@@ -58,6 +69,10 @@ export function BookingStateCard({ booking, children, onPress }: {
       {completed ? <View style={styles.info}><CheckCircle2 size={16} color="#059669"/><Text style={[styles.body, { color: colors.textPrimary }]}>Your booking has been completed.</Text><ReceiptText size={16} color={colors.primary}/></View> : null}
       {booking.serviceName ? <Text style={[styles.service, { color: colors.textPrimary }]}>{booking.serviceName}</Text> : null}
       {booking.locationName ? <Text style={[styles.body, { color: colors.textSecondary }]}>{booking.locationName}</Text> : null}
+      {pending && actions?.onCompletePayment ? <View style={styles.actions}><Pressable onPress={actions.onCompletePayment} style={[styles.actionPrimary, { backgroundColor: colors.primary }]}><Text style={styles.actionPrimaryText}>Complete Payment</Text></Pressable>{actions.onCancelHold ? <Pressable onPress={actions.onCancelHold} style={[styles.actionSecondary, { borderColor: colors.glassBorder }]}><Text style={[styles.actionSecondaryText, { color: colors.textPrimary }]}>Cancel Hold</Text></Pressable> : null}</View> : null}
+      {confirmed && actions?.onReschedule ? <View style={styles.actions}><Pressable onPress={actions.onReschedule} style={[styles.actionSecondary, { borderColor: colors.glassBorder }]}><Text style={[styles.actionSecondaryText, { color: colors.textPrimary }]}>Reschedule</Text></Pressable>{actions.onCancelBooking ? <Pressable onPress={actions.onCancelBooking} style={styles.actionDanger}><Text style={styles.actionDangerText}>Cancel Booking</Text></Pressable> : null}</View> : null}
+      {cancelled && actions?.onBookAgain ? <Pressable onPress={actions.onBookAgain} style={[styles.actionPrimary, { backgroundColor: colors.primary }]}><Text style={styles.actionPrimaryText}>Book Again</Text></Pressable> : null}
+      {completed ? <View style={styles.actions}>{actions?.onDownloadReceipt ? <Pressable onPress={actions.onDownloadReceipt} style={[styles.actionSecondary, { borderColor: colors.glassBorder }]}><Text style={[styles.actionSecondaryText, { color: colors.textPrimary }]}>Download Receipt</Text></Pressable> : null}{actions?.onLeaveReview ? <Pressable onPress={actions.onLeaveReview} style={[styles.actionPrimary, { backgroundColor: colors.primary }]}><Text style={styles.actionPrimaryText}>Leave Verified Review</Text></Pressable> : null}</View> : null}
       {children}
     </Pressable>
   );
@@ -106,5 +121,12 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end", padding: 10 },
   drawer: { borderWidth: 1, borderRadius: 24, padding: 20, gap: 12 },
   drawerHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  actionPrimary: { minHeight: 38, borderRadius: 11, paddingHorizontal: 13, alignItems: "center", justifyContent: "center" },
+  actionPrimaryText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  actionSecondary: { minHeight: 38, borderWidth: 1, borderRadius: 11, paddingHorizontal: 13, alignItems: "center", justifyContent: "center" },
+  actionSecondaryText: { fontSize: 11, fontWeight: "700" },
+  actionDanger: { minHeight: 38, borderColor: "#FB7185", borderWidth: 1, borderRadius: 11, paddingHorizontal: 13, alignItems: "center", justifyContent: "center" },
+  actionDangerText: { color: "#E11D48", fontSize: 11, fontWeight: "800" },
   title: { fontSize: 17, fontWeight: "800" },
 });

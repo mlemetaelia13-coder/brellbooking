@@ -277,7 +277,9 @@ export class BookingsService {
       });
       if (changed.count !== 1) {
         const current = await tx.booking.findUnique({ where: { id: booking.id }, select: { status: true } });
-        this.stateMachine.assertTransition(current?.status || "CANCELLED", "CANCELLED");
+        if (!current) throw new NotFoundException("Booking hold was not found.");
+        this.stateMachine.assertTransition(current.status, "CANCELLED");
+        throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed while the hold was being cancelled. Refresh and try again." });
       }
       await tx.bookingAllocation.updateMany({
         where: { bookingId: booking.id, status: { in: ["HELD", "PENDING_PAYMENT"] } },

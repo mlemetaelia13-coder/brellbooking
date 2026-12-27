@@ -46,10 +46,21 @@ function dateTime(value: string): string {
   return new Intl.DateTimeFormat("en-TZ", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Dar_es_Salaam" }).format(new Date(value));
 }
 
-export function BookingStateCard({ booking, children, onOpen }: {
+export type BookingStateCardActions = {
+  onCompletePayment?: () => void;
+  onCancelHold?: () => void;
+  onReschedule?: () => void;
+  onCancelBooking?: () => void;
+  onBookAgain?: () => void;
+  onDownloadReceipt?: () => void;
+  onLeaveReview?: () => void;
+};
+
+export function BookingStateCard({ booking, children, onOpen, actions }: {
   booking: BookingStateRecord;
   children?: ReactNode;
   onOpen?: () => void;
+  actions?: BookingStateCardActions;
 }) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   useEffect(() => {
@@ -97,6 +108,10 @@ export function BookingStateCard({ booking, children, onOpen }: {
       </div> : null}
       {booking.status === "NEEDS_MANUAL_RESOLUTION" ? <div className="mt-3 rounded-xl bg-orange-500/10 p-3 text-xs text-orange-800 dark:text-orange-200">Payment needs manual review. The merchant team has been alerted; do not create a duplicate payment.</div> : null}
       {completed ? <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-500/5 p-3 text-xs text-emerald-700 dark:text-emerald-200"><ReceiptText size={15}/>Verified completed booking</div> : null}
+      {pending && actions?.onCompletePayment ? <div className="mt-4 flex flex-wrap gap-2"><button onClick={actions.onCompletePayment} className="h-9 rounded-xl bg-brand-ocean px-3 text-xs font-bold text-white">Complete Payment</button>{actions.onCancelHold ? <button onClick={actions.onCancelHold} className="h-9 rounded-xl border border-border px-3 text-xs font-bold">Cancel Hold</button> : null}</div> : null}
+      {confirmed && actions?.onReschedule ? <div className="mt-4 flex flex-wrap gap-2"><button onClick={actions.onReschedule} className="h-9 rounded-xl border border-border px-3 text-xs font-bold">Reschedule</button>{actions.onCancelBooking ? <button onClick={actions.onCancelBooking} className="h-9 rounded-xl border border-rose-300 px-3 text-xs font-bold text-rose-600">Cancel Booking</button> : null}</div> : null}
+      {cancelled && actions?.onBookAgain ? <button onClick={actions.onBookAgain} className="mt-4 h-9 rounded-xl bg-brand-ocean px-3 text-xs font-bold text-white">Book Again</button> : null}
+      {completed ? <div className="mt-4 flex flex-wrap gap-2">{actions?.onDownloadReceipt ? <button onClick={actions.onDownloadReceipt} className="h-9 rounded-xl border border-border px-3 text-xs font-bold">Download Receipt</button> : null}{actions?.onLeaveReview ? <button onClick={actions.onLeaveReview} className="h-9 rounded-xl bg-brand-ocean px-3 text-xs font-bold text-white">Leave Verified Review</button> : null}</div> : null}
       {children ? <div className="mt-4 flex flex-wrap gap-2">{children}</div> : null}
     </article>
   );
