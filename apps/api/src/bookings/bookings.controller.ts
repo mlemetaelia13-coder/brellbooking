@@ -11,7 +11,7 @@ import { BookingsService } from "./bookings.service.js";
 import { BookingReliabilityService } from "./booking-reliability.service.js";
 // These DTO classes must stay runtime imports so Nest ValidationPipe can read design:paramtypes.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { AvailabilityQueryDto, BookingDeclineDto, BookingRescheduleDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto, PesapalInitiateDto } from "./booking.dto.js";
+import { AvailabilityQueryDto, BookingDeclineDto, BookingRescheduleDto, BookingReviewDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto, PesapalInitiateDto } from "./booking.dto.js";
 import { PesapalService } from "../payments/pesapal.service.js";
 
 @Controller("public/businesses")
@@ -56,6 +56,11 @@ export class CustomerBookingsController {
   @Patch(":id/reschedule")
   reschedule(@CurrentUser() user: AccessTokenPayload, @Param("id") id: string, @Body() body: BookingRescheduleDto) {
     return this.bookings.rescheduleCustomerBooking(user, id, body);
+  }
+
+  @Post(":id/review")
+  review(@CurrentUser() user: AccessTokenPayload, @Param("id") id: string, @Body() body: BookingReviewDto) {
+    return this.bookings.createVerifiedCustomerReview(user, id, body);
   }
 }
 
