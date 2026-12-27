@@ -121,7 +121,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
     });
   }
 
-  async scheduleBookingReminders(bookingId: string, startsAt: Date): Promise<void>
+  async scheduleBookingReminders(bookingId: string, startsAt: Date): Promise<void> {
     if (!this.remindersQueue) return;
 
     const now = Date.now();
