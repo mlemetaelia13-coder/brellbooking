@@ -70,4 +70,7 @@ jobs:
       - name: Generate Prisma client, compile API and run tests
         run: pnpm --filter @brellbook/api test:e2e
         env:
-          BRELLBOOK_E2E_URL: ${{ secrets.BRELLBOOK_PREVIEW_API_URL }}
+          # Keep live Preview writes opt-in. The 50-request stress suite is run
+          # only on explicit workflow_dispatch, not on every code push.
+          BRELLBOOK_E2E_URL: ${{ github.event_name == 'workflow_dispatch' && secrets.BRELLBOOK_PREVIEW_API_URL || '' }}
+          BOOKING_STRESS_DATABASE_URL: ${{ github.event_name == 'workflow_dispatch' && secrets.BRELLBOOK_PREVIEW_DATABASE_URL || '' }}

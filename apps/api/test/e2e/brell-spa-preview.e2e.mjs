@@ -53,7 +53,7 @@ describe("Brell Spa Preview booking concurrency", () => {
     expect(conflicts).toHaveLength(49);
 
     // Optional proof against the same Preview database used by the API.
-    // Set BOOKING_STRESS_DATABASE_URL to that Preview connection in a protected CI secret.
+    // This connection is injected only for an explicit workflow_dispatch run.
     if (process.env.BOOKING_STRESS_DATABASE_URL) {
       const { PrismaClient } = await import("@prisma/client");
       const prisma = new PrismaClient({ datasources: { db: { url: process.env.BOOKING_STRESS_DATABASE_URL } } });
