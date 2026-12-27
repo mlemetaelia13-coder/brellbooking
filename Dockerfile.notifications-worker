@@ -1,0 +1,22 @@
+FROM node:24-bookworm-slim
+
+WORKDIR /app
+
+# Prisma engines and optional native packages require OpenSSL and a compiler toolchain.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates openssl python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN corepack enable && corepack prepare pnpm@12.0.0 --activate
+
+# This container is exclusively for the Preview BullMQ worker.
+ENV NODE_ENV=preview
+ENV NOTIFICATION_WORKER_ENABLED=true
+
+COPY . .
+
+RUN pnpm install --frozen-lockfile --filter @brellbook/api... \
+  && pnpm --filter @brellbook/api prisma:generate \
+  && pnpm --filter @brellbook/api build
+
+CMD ["pnpm", "--filter", "@brellbook/api", "start:worker"]

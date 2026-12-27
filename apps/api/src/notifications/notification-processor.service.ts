@@ -43,15 +43,22 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    const backoffStrategy = (attemptsMade: number, type: string): number => {
+      if (type !== "fivefold-exponential") return -1;
+      // Three total attempts mean two waits: 5s, then 25s. 125s is the
+      // next theoretical interval and is only used if attempts is raised to 4.
+      return 5_000 * 5 ** Math.max(0, attemptsMade - 1);
+    };
+
     this.dispatchWorker = new Worker<DispatchJobData>(
       NOTIFICATIONS_DISPATCH_QUEUE,
       (job) => this.processDispatch(job),
-      { connection: dispatchConnection, concurrency: 10 },
+      { connection: dispatchConnection, concurrency: 10, settings: { backoffStrategy } },
     );
     this.remindersWorker = new Worker<ReminderJobData>(
       SCHEDULED_REMINDERS_QUEUE,
       (job) => this.processReminder(job),
-      { connection: reminderConnection, concurrency: 5 },
+      { connection: reminderConnection, concurrency: 5, settings: { backoffStrategy } },
     );
 
     this.dispatchWorker.on("failed", (job, error) => {

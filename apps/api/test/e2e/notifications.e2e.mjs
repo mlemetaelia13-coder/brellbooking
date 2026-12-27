@@ -182,6 +182,31 @@ describe("Phase 06 notification reliability", () => {
     smsFailureMode = "none";
   }, 100_000);
 
+  skipped("replaces both deterministic reminder jobs after a booking reschedule", async () => {
+    const fixture = await createFixture();
+    await dispatcher.scheduleBookingReminders(fixture.bookingId);
+    const reminderQueue = queues.remindersQueue;
+    const first = await reminderQueue.getJob("reminder-24h-" + fixture.bookingId);
+    const second = await reminderQueue.getJob("reminder-2h-" + fixture.bookingId);
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+
+    const rescheduledStart = new Date(Date.now() + 72 * 60 * 60 * 1000);
+    await prisma.booking.update({
+      where: { id: fixture.bookingId },
+      data: {
+        startsAt: rescheduledStart,
+        endsAt: new Date(rescheduledStart.getTime() + 30 * 60 * 1000),
+      },
+    });
+    await dispatcher.scheduleBookingReminders(fixture.bookingId);
+
+    const updatedFirst = await reminderQueue.getJob("reminder-24h-" + fixture.bookingId);
+    const updatedSecond = await reminderQueue.getJob("reminder-2h-" + fixture.bookingId);
+    expect(updatedFirst?.data.expectedStartAt).toBe(rescheduledStart.toISOString());
+    expect(updatedSecond?.data.expectedStartAt).toBe(rescheduledStart.toISOString());
+  }, 30_000);
+
   skipped("removes both pending reminder jobs after cancellation", async () => {
     const fixture = await createFixture();
     await dispatcher.scheduleBookingReminders(fixture.bookingId);

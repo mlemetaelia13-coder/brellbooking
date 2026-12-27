@@ -16,7 +16,7 @@ export type ReminderJobData = {
 
 const dispatchJobOptions = {
   attempts: 3,
-  backoff: { type: "exponential" as const, delay: 5_000 },
+  backoff: { type: "fivefold-exponential", delay: 5_000 },
   removeOnComplete: 500,
   removeOnFail: false,
 };
@@ -51,7 +51,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
       connection: this.redis.duplicate({ maxRetriesPerRequest: null }),
       defaultJobOptions: {
         attempts: 3,
-        backoff: { type: "exponential", delay: 5_000 },
+        backoff: { type: "fivefold-exponential", delay: 5_000 },
         removeOnComplete: 500,
         removeOnFail: false,
       },
