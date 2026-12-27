@@ -255,6 +255,45 @@ export class BookingsService {
     return { bookingId: updated.id, bookingReference: updated.bookingReference, status: updated.status, paymentRequired, amount: updated.amount.toString(), currency: updated.currency };
   }
 
+  async releasePublicHold(slug: string, bookingId: string) {
+    const organization = await this.publishedOrganization(slug);
+    const booking = await this.prisma.booking.findFirst({
+      where: { id: bookingId, organizationId: organization.id },
+      select: { id: true, status: true, bookingReference: true },
+    });
+    if (!booking) throw new NotFoundException("Booking hold was not found.");
+    this.stateMachine.assertTransition(booking.status, "CANCELLED");
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.booking.updateMany({
+        where: { id: booking.id, organizationId: organization.id, status: booking.status },
+        data: {
+          status: "CANCELLED",
+          cancelledAt: new Date(),
+          cancelReason: "Cancelled by customer before the appointment was confirmed.",
+          refundStatus: "NOT_APPLICABLE",
+          holdExpiresAt: null,
+        },
+      });
+      if (changed.count !== 1) {
+        const current = await tx.booking.findUnique({ where: { id: booking.id }, select: { status: true } });
+        this.stateMachine.assertTransition(current?.status || "CANCELLED", "CANCELLED");
+      }
+      await tx.bookingAllocation.updateMany({
+        where: { bookingId: booking.id, status: { in: ["HELD", "PENDING_PAYMENT"] } },
+        data: { status: "CANCELLED", expiresAt: null },
+      });
+      await tx.bookingStatusLog.create({
+        data: { bookingId: booking.id, fromStatus: booking.status, toStatus: "CANCELLED", actorType: "CUSTOMER", reason: "Customer released the booking hold." },
+      });
+      return tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
+    }, { isolationLevel: "Serializable" });
+
+    await this.queues.cancelHoldExpiration(booking.id).catch(() => undefined);
+    await this.notifications.cancelBookingReminders(booking.id);
+    return { bookingId: result.id, bookingReference: result.bookingReference, status: result.status };
+  }
+
   async markPaymentCompleted(bookingId: string, transactionId: string, providerData: Record<string, unknown>) {
     const outcome = await this.prisma.$transaction(async (tx) => {
       const transaction = await tx.paymentTransaction.findUnique({ where: { id: transactionId } });

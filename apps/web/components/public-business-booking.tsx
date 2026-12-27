@@ -146,6 +146,25 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
     } finally { setBusy(false); }
   }
 
+  async function cancelHold() {
+    if (!hold) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("/api/public/businesses/" + encodeURIComponent(business.slug) + "/bookings/" + hold.bookingId + "/hold", { method: "DELETE" });
+      setHold(null);
+      setSelectedSlot("");
+      setStep(3);
+      holdIdempotencyKey.current = null;
+      checkoutIdempotencyKey.current = null;
+      setError("Your booking hold has been released. Choose another time whenever you are ready.");
+    } catch (cause) {
+      setError(cause instanceof TypeError
+        ? "Network connection interrupted. Your hold remains reserved until its expiry; retry when you are online."
+        : cause instanceof Error ? cause.message : "Unable to cancel this hold.");
+    } finally { setBusy(false); }
+  }
+
   async function completeBooking(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!hold) return;
@@ -242,7 +261,10 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
                 <label className="text-xs font-bold">Notes (optional)<textarea rows={2} value={customer.notes} onChange={(event)=>setCustomer({...customer,notes:event.target.value})} className="mt-1 w-full rounded-xl border border-border bg-canvas p-3 text-sm font-normal"/></label>
                 {business.policy?.cancellationTerms ? <p className="rounded-xl bg-surface-secondary p-3 text-xs leading-5 text-text-secondary">{business.policy.cancellationTerms}</p> : null}
                 {depositIsDue ? <p className="text-xs text-text-secondary">Deposit required: {business.policy?.depositPercentage}% payable securely through Pesapal.</p> : null}
-                <button disabled={busy || secondsLeft===0} className="min-h-12 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Submitting…" : depositIsDue ? "Continue to Pesapal checkout" : "Confirm booking"}</button>
+                <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                  <button disabled={busy || secondsLeft===0} className="min-h-12 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Submitting…" : depositIsDue ? "Complete Payment" : "Confirm booking"}</button>
+                  <button type="button" disabled={busy} onClick={() => void cancelHold()} className="min-h-12 rounded-xl border border-border px-5 text-sm font-bold text-text-secondary disabled:opacity-40">Cancel Hold</button>
+                </div>
               </form>
             </> : null}
           </div>

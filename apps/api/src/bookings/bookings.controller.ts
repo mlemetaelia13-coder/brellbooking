@@ -32,6 +32,10 @@ export class PublicBookingsController {
   checkout(@Param("slug") slug: string, @Param("id") id: string, @Body() body: CheckoutBookingDto, @Headers("idempotency-key") key?: string) {
     return this.reliability.executeIdempotent("public:" + slug + ":checkout:" + id, key, body, () => this.bookings.checkout(slug, id, body));
   }
+  @Delete(":slug/bookings/:id/hold")
+  cancelHold(@Param("slug") slug: string, @Param("id") id: string) {
+    return this.bookings.releasePublicHold(slug, id);
+  }
 }
 
 @Controller("business/bookings")
