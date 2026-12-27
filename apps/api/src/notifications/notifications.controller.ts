@@ -106,7 +106,7 @@ export class BusinessNotificationLogsController {
         ...(channel ? { channel: channel as NotificationChannel } : {}),
         ...(status ? { status: status as NotificationStatus } : {}),
         ...(bookingId ? { bookingId } : {}),
-        ...(tenant.branchScope.length ? { OR: [{ bookingId: null }, { booking: { locationId: { in: tenant.branchScope } } }] } : {}),
+        ...(tenant.branchScope.length ? { OR: [{ bookingId: null }, { booking: { is: { locationId: { in: tenant.branchScope } } } }] } : {}),
       },
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -122,7 +122,7 @@ export class BusinessNotificationLogsController {
   @RequirePermissions("BOOKINGS_MANAGE")
   async retry(@CurrentTenant() tenant: TenantContext, @Param("id") id: string) {
     if (tenant.type !== "BUSINESS") throw new BadRequestException("Notification retries require a business workspace.");
-    const result = await this.dispatcher.retryFailedLog(id, tenant.id);
+    const result = await this.dispatcher.retryFailedLog(id, tenant.id, tenant.branchScope);
     if (!result) throw new NotFoundException("Notification log was not found in this workspace.");
     return result;
   }

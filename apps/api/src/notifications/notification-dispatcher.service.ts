@@ -156,9 +156,13 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     await this.enqueueBookingEvent(bookingId, eventType, { reminder: true });
   }
 
-  async retryFailedLog(id: string, organizationId: string) {
+  async retryFailedLog(id: string, organizationId: string, branchScope: string[] = []) {
     const log = await this.prisma.notificationLog.findFirst({
-      where: { id, organizationId },
+      where: {
+        id,
+        organizationId,
+        ...(branchScope.length ? { booking: { is: { locationId: { in: branchScope } } } } : {}),
+      },
     });
     if (!log) return null;
     if (log.status !== "FAILED") {
