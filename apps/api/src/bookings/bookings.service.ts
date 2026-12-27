@@ -10,7 +10,7 @@ import { BookingReliabilityService } from "./booking-reliability.service.js";
 import { BookingStateMachineService } from "./booking-state-machine.service.js";
 import { generateAvailabilitySlots, localDateOf } from "../availability/slot-generator.js";
 import { canReserveSeats, reservedSeatsForWindow, type SeatAllocation } from "./resource-capacity.js";
-import type { AvailabilityQueryDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
+import type { AvailabilityQueryDto, BookingRescheduleDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
 
 const ACTIVE_ALLOCATION_STATUSES = ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] as const;
 const HOLD_DURATION_MS = 10 * 60_000;
@@ -311,6 +311,10 @@ export class BookingsService {
     if (!booking) throw new NotFoundException("Booking hold was not found.");
     if (booking.status !== "HELD" || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) throw new ConflictException("The booking hold has expired. Please choose another time.");
     const policy = organization.policy;
+    const matchedCustomer = await this.prisma.user.findFirst({
+      where: { email: input.customerEmail.toLowerCase(), emailVerifiedAt: { not: null } },
+      select: { id: true },
+    });
     const paymentRequired = Boolean(policy?.depositRequired && (policy.depositPercentage ?? 0) > 0);
     const nextStatus = paymentRequired ? "PENDING_PAYMENT" : (policy?.requireApproval ? "PENDING_APPROVAL" : "CONFIRMED");
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -318,7 +322,8 @@ export class BookingsService {
         where: { id: booking.id, organizationId: organization.id, status: "HELD", holdExpiresAt: { gt: new Date() } },
         data: {
           customerName: input.customerName, customerEmail: input.customerEmail.toLowerCase(),
-          customerPhone: input.customerPhone, ...(input.notes !== undefined ? { notes: input.notes } : {}), paymentRequired, status: nextStatus,
+          customerPhone: input.customerPhone, ...(matchedCustomer ? { customerUserId: matchedCustomer.id } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes } : {}), paymentRequired, status: nextStatus,
           passCode: nextStatus === "CONFIRMED" ? booking.bookingReference : null,
           holdExpiresAt: paymentRequired ? new Date(Date.now() + HOLD_DURATION_MS) : null,
         },
@@ -489,6 +494,91 @@ export class BookingsService {
     if (booking.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(booking.id);
   }
 
+  async listCustomerBookings(user: { sub: string; email: string }) {
+    return this.prisma.booking.findMany({
+      where: { OR: [{ customerUserId: user.sub }, { customerEmail: user.email.toLowerCase() }] },
+      include: {
+        location: { select: { id: true, name: true, city: true } },
+        serviceItem: { select: { id: true, name: true, durationMinutes: true } },
+        organization: {
+          select: {
+            slug: true,
+            policy: { select: { cancellationTerms: true, cancellationWindowHours: true, allowReschedule: true } },
+            businessProfile: { select: { displayName: true } },
+          },
+        },
+        paymentTransactions: {
+          select: { id: true, status: true, amount: true, currency: true, createdAt: true, merchantReference: true },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+      orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
+      take: 100,
+    });
+  }
+
+  async cancelCustomerBooking(user: { sub: string; email: string }, id: string, reason?: string) {
+    const ownership = { OR: [{ customerUserId: user.sub }, { customerEmail: user.email.toLowerCase() }] };
+    const booking = await this.prisma.booking.findFirst({ where: { id, ...ownership } });
+    if (!booking) throw new NotFoundException("Booking was not found in your customer account.");
+    this.stateMachine.assertTransition(booking.status, "CANCELLED");
+    const policy = await this.prisma.businessPolicy.findUnique({ where: { organizationId: booking.organizationId } });
+    const refundEligible = booking.startsAt.getTime() - Date.now() >= (policy?.cancellationWindowHours ?? 24) * 3_600_000;
+    const result = await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.booking.updateMany({
+        where: { id, status: booking.status, ...ownership },
+        data: {
+          status: "CANCELLED", cancelledAt: new Date(),
+          cancelReason: reason || "Cancelled by customer.",
+          refundStatus: refundEligible ? "ELIGIBLE_FOR_REVIEW" : "NOT_ELIGIBLE",
+          holdExpiresAt: null,
+        },
+      });
+      if (changed.count !== 1) {
+        const current = await tx.booking.findUnique({ where: { id }, select: { status: true } });
+        if (!current) throw new NotFoundException("Booking was not found in your customer account.");
+        this.stateMachine.assertTransition(current.status, "CANCELLED");
+        throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed before cancellation. Refresh and try again." });
+      }
+      const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
+      await tx.bookingAllocation.updateMany({
+        where: { bookingId: id, status: { in: ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+        data: { status: "CANCELLED", expiresAt: null },
+      });
+      await tx.bookingStatusLog.create({
+        data: {
+          bookingId: id, fromStatus: booking.status, toStatus: "CANCELLED",
+          actorUserId: user.sub, actorType: "CUSTOMER", reason: reason || "Cancelled by customer.",
+          metadata: { refundEligible },
+        },
+      });
+      return updated;
+    }, { isolationLevel: "Serializable" });
+    await this.queues.cancelHoldExpiration(id).catch(() => undefined);
+    await this.notifications.cancelBookingReminders(id);
+    await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, refundEligible });
+    return result;
+  }
+
+  async rescheduleCustomerBooking(user: { sub: string; email: string }, id: string, input: BookingRescheduleDto) {
+    const booking = await this.prisma.booking.findFirst({
+      where: { id, OR: [{ customerUserId: user.sub }, { customerEmail: user.email.toLowerCase() }] },
+      select: { id: true, organizationId: true, organization: { select: { name: true, type: true } } },
+    });
+    if (!booking || booking.organization.type !== "BUSINESS") {
+      throw new NotFoundException("Booking was not found in your customer account.");
+    }
+    return this.rescheduleBooking({
+      id: booking.organizationId,
+      name: booking.organization.name,
+      type: "BUSINESS",
+      accessMode: "DIRECT",
+      role: "MANAGER",
+      branchScope: [],
+      permissions: ["BOOKINGS_MANAGE"],
+    }, id, user.sub, input.startAt, input.staffProfileId, input.reason || "Rescheduled by customer.");
+  }
+
   async listBusinessBookings(tenant: TenantContext, filters: { status?: string; locationId?: string; staffProfileId?: string; from?: string; to?: string }) {
     this.assertTenant(tenant);
     if (filters.locationId && tenant.branchScope.length && !tenant.branchScope.includes(filters.locationId)) throw new ForbiddenException("You do not have access to this branch.");
@@ -522,7 +612,12 @@ export class BookingsService {
     this.stateMachine.assertTransition(booking.status, "CONFIRMED");
     const result = await this.prisma.$transaction(async (tx) => {
       const changed = await tx.booking.updateMany({ where: { id, status: booking.status }, data: { status: "CONFIRMED", holdExpiresAt: null, passCode: booking.bookingReference } });
-      if (changed.count !== 1) this.stateMachine.assertTransition("CANCELLED", "CONFIRMED");
+      if (changed.count !== 1) {
+        const current = await tx.booking.findUnique({ where: { id }, select: { status: true } });
+        if (!current) throw new NotFoundException("Booking was not found.");
+        this.stateMachine.assertTransition(current.status, "CONFIRMED");
+        throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed before confirmation. Refresh and try again." });
+      }
       const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
       await tx.bookingAllocation.updateMany({ where: { bookingId: id }, data: { status: "CONFIRMED", expiresAt: null } });
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CONFIRMED", actorUserId: userId, actorType: "MERCHANT" } });
@@ -581,6 +676,17 @@ export class BookingsService {
     this.stateMachine.assertTransition(booking.status, "RESCHEDULED");
 
     const staffId = staffProfileId ?? booking.staffProfileId;
+    const resourceCandidates = service.resourceType
+      ? await this.prisma.resourceItem.findMany({
+          where: { organizationId: tenant.id, locationId: booking.locationId, type: service.resourceType, isActive: true },
+          select: { id: true, capacity: true },
+          orderBy: { name: "asc" },
+        })
+      : [];
+    if (service.resourceType && !resourceCandidates.length) {
+      throw new ConflictException({ code: "RESOURCE_CAPACITY_EXCEEDED", message: "No active resource is configured for this service." });
+    }
+    const requestedSeats = booking.requestedSeats || 1;
     const endAt = new Date(startAt.getTime() + service.durationMinutes * 60_000);
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, policy?.bufferBeforeMinutes ?? 0) * 60_000);
     const blockEnd = new Date(endAt.getTime() + Math.max(service.bufferAfterMinutes, policy?.bufferAfterMinutes ?? 15) * 60_000);
@@ -590,6 +696,7 @@ export class BookingsService {
       serviceItemId: booking.serviceItemId,
       ...(staffId ? { staffProfileId: staffId } : {}),
       date,
+      requestedSeats,
     });
     if (!available.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) {
       throw new ConflictException({ code: "SLOT_ALREADY_TAKEN", message: "The new time is not available within business hours or breaks.", alternatives: available.slots.slice(0, 3) });
@@ -598,7 +705,10 @@ export class BookingsService {
     let result;
     try {
       result = await this.reliability.withAvailabilityLocks(
-        [tenant.id + ":" + booking.locationId + ":" + (staffId || "unassigned") + ":" + date],
+        [
+          tenant.id + ":" + booking.locationId + ":staff:" + (staffId || "unassigned") + ":" + date,
+          ...resourceCandidates.map((resource) => tenant.id + ":" + booking.locationId + ":resource:" + resource.id + ":" + date),
+        ],
         () => this.prisma.$transaction(async (tx) => {
           const lockKey = booking.locationId + ":" + date;
           await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", tenant.id, lockKey);
@@ -625,6 +735,34 @@ export class BookingsService {
           if (overlap) {
             throw new ConflictException({ code: "SLOT_ALREADY_TAKEN", message: "The new time is already allocated.", alternatives: available.slots.slice(0, 3) });
           }
+          let resourceId: string | null = null;
+          if (service.resourceType) {
+            let chosenResource = false;
+            for (const resource of resourceCandidates) {
+              await tx.$queryRawUnsafe('SELECT id FROM "resource_items" WHERE id = $1::uuid FOR UPDATE', resource.id);
+              const totals = await tx.bookingAllocation.aggregate({
+                where: {
+                  resourceId: resource.id,
+                  bookingId: { not: id },
+                  startsAt: { lt: blockEnd },
+                  endsAt: { gt: blockStart },
+                  OR: [
+                    { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } },
+                    { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+                  ],
+                },
+                _sum: { seatsReserved: true },
+              });
+              if (canReserveSeats(resource.capacity, totals._sum.seatsReserved ?? 0, requestedSeats)) {
+                resourceId = resource.id;
+                chosenResource = true;
+                break;
+              }
+            }
+            if (!chosenResource) {
+              throw new ConflictException({ code: "RESOURCE_CAPACITY_EXCEEDED", message: "There are not enough group seats or resources available at the new time.", alternatives: available.slots.slice(0, 3) });
+            }
+          }
           const changed = await tx.booking.updateMany({
             where: { id, organizationId: tenant.id, status: booking.status },
             data: { startsAt: startAt, endsAt: endAt, staffProfileId: staffId, status: "RESCHEDULED" },
@@ -643,7 +781,8 @@ export class BookingsService {
           await tx.bookingAllocation.create({
             data: {
               bookingId: id, organizationId: tenant.id, locationId: booking.locationId,
-              staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "RESCHEDULED",
+              staffProfileId: staffId, resourceId, seatsReserved: requestedSeats,
+              startsAt: blockStart, endsAt: blockEnd, status: "RESCHEDULED",
             },
           });
           await tx.bookingStatusLog.create({

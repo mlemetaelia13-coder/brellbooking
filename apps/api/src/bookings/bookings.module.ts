@@ -7,11 +7,11 @@ import { PesapalService } from "../payments/pesapal.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { BookingReliabilityService } from "./booking-reliability.service.js";
 import { BookingStateMachineService } from "./booking-state-machine.service.js";
-import { BreakPeriodsController, BusinessBookingsController, PesapalController, PublicBookingsController } from "./bookings.controller.js";
+import { BreakPeriodsController, BusinessBookingsController, CustomerBookingsController, PesapalController, PublicBookingsController } from "./bookings.controller.js";
 
 @Module({
   imports: [PrismaModule, AuthModule, OrganizationsModule, NotificationsModule],
-  controllers: [PublicBookingsController, BusinessBookingsController, BreakPeriodsController, PesapalController],
+  controllers: [PublicBookingsController, BusinessBookingsController, CustomerBookingsController, BreakPeriodsController, PesapalController],
   providers: [BookingsService, PesapalService, BookingReliabilityService, BookingStateMachineService],
   exports: [BookingsService],
 })

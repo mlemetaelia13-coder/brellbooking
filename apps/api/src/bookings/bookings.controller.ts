@@ -38,6 +38,27 @@ export class PublicBookingsController {
   }
 }
 
+@Controller("customer/bookings")
+@UseGuards(AccessTokenGuard)
+export class CustomerBookingsController {
+  constructor(@Inject(BookingsService) private readonly bookings: BookingsService) {}
+
+  @Get()
+  list(@CurrentUser() user: AccessTokenPayload) {
+    return this.bookings.listCustomerBookings(user);
+  }
+
+  @Patch(":id/cancel")
+  cancel(@CurrentUser() user: AccessTokenPayload, @Param("id") id: string, @Body() body: BookingDeclineDto) {
+    return this.bookings.cancelCustomerBooking(user, id, body.reason);
+  }
+
+  @Patch(":id/reschedule")
+  reschedule(@CurrentUser() user: AccessTokenPayload, @Param("id") id: string, @Body() body: BookingRescheduleDto) {
+    return this.bookings.rescheduleCustomerBooking(user, id, body);
+  }
+}
+
 @Controller("business/bookings")
 @UseGuards(AccessTokenGuard, TenantIsolationGuard, PermissionsGuard)
 export class BusinessBookingsController {
