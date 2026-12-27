@@ -460,7 +460,10 @@ export class BookingsService {
         throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed while it was being declined. Refresh and try again." });
       }
       const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
-      await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
+      await tx.bookingAllocation.updateMany({
+        where: { bookingId: id, status: { in: ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+        data: { status: "DECLINED", expiresAt: null },
+      });
       await tx.bookingStatusLog.create({
         data: { bookingId: id, fromStatus: booking.status, toStatus: "DECLINED", actorUserId: userId, actorType: "MERCHANT", reason },
       });
@@ -543,7 +546,10 @@ export class BookingsService {
             throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed while it was being rescheduled. Refresh and try again." });
           }
           const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
-          await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
+          await tx.bookingAllocation.updateMany({
+            where: { bookingId: id, status: { in: ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+            data: { status: "CANCELLED", expiresAt: null },
+          });
           await tx.bookingAllocation.create({
             data: {
               bookingId: id, organizationId: tenant.id, locationId: booking.locationId,
@@ -586,7 +592,10 @@ export class BookingsService {
       });
       if (changed.count !== 1) this.stateMachine.assertTransition("CANCELLED", "CANCELLED");
       const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
-      await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
+      await tx.bookingAllocation.updateMany({
+        where: { bookingId: id, status: { in: ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+        data: { status: "CANCELLED", expiresAt: null },
+      });
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CANCELLED", actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { refundEligible } } });
       return updated;
     }, { isolationLevel: "Serializable" });

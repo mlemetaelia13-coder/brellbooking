@@ -26,6 +26,7 @@ export class BookingReliabilityService implements OnModuleDestroy {
 
   private async readyRedis(): Promise<Redis | null> {
     if (!this.redis || this.redis.status === "end") return null;
+    if (this.connectPromise) return this.connectPromise;
     if (this.redis.status === "ready") return this.redis;
     if (this.redis.status !== "wait") return null;
     if (!this.connectPromise) {
