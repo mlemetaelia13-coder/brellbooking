@@ -262,6 +262,9 @@ export class BookingsService {
       select: { id: true, status: true, bookingReference: true },
     });
     if (!booking) throw new NotFoundException("Booking hold was not found.");
+    if (!["HELD", "PENDING_PAYMENT"].includes(booking.status)) {
+      throw new ForbiddenException("Only an unconfirmed booking hold can be released through this public endpoint.");
+    }
     this.stateMachine.assertTransition(booking.status, "CANCELLED");
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -299,7 +302,7 @@ export class BookingsService {
   async markPaymentCompleted(bookingId: string, transactionId: string, providerData: Record<string, unknown>) {
     const outcome = await this.prisma.$transaction(async (tx) => {
       const transaction = await tx.paymentTransaction.findUnique({ where: { id: transactionId } });
-      if (!transaction) throw new NotFoundException("Payment transaction was not found.");
+      if (!transaction || transaction.bookingId !== bookingId) throw new NotFoundException("Payment transaction was not found for this booking.");
       if (transaction.status === "COMPLETED" || transaction.status === "REFUND_DUE") {
         return { completedNow: false, needsManualResolution: transaction.status === "REFUND_DUE" };
       }
@@ -602,7 +605,7 @@ export class BookingsService {
     await this.queues.cancelHoldExpiration(result.id).catch(() => undefined);
     await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, refundEligible });
-    return { ...result, refundEligible, refundStatus: "MANUAL_REVIEW_REQUIRED" };
+    return { ...result, refundEligible, refundStatus: result.refundStatus };
   }
 
   async listBreakPeriods(tenant: TenantContext, locationId?: string) {
