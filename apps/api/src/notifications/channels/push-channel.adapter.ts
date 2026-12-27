@@ -12,7 +12,8 @@ export class PushChannelAdapter implements NotificationChannelAdapter {
   private readonly expo: Expo;
 
   constructor(@Inject(ConfigService) config: ConfigService, @Inject(PrismaService) private readonly prisma: PrismaService) {
-    this.expo = new Expo({ accessToken: config.get<string>("EXPO_ACCESS_TOKEN") });
+    const accessToken = config.get<string>("EXPO_ACCESS_TOKEN");
+    this.expo = new Expo(accessToken ? { accessToken } : {});
   }
 
   async send(log: NotificationLog): Promise<NotificationDeliveryResult> {
@@ -42,7 +43,7 @@ export class PushChannelAdapter implements NotificationChannelAdapter {
     if (ticket.status === "error") {
       if (ticket.details?.error === "DeviceNotRegistered") {
         await this.deactivateToken(token);
-        return { providerName: "EXPO_PUSH", providerMessageId: ticket.id || null, skipped: true, note: "Expo reported DeviceNotRegistered; token deactivated." };
+        return { providerName: "EXPO_PUSH", providerMessageId: null, skipped: true, note: "Expo reported DeviceNotRegistered; token deactivated." };
       }
       throw new Error("Expo Push delivery failed: " + ticket.message);
     }

@@ -285,7 +285,8 @@ function toJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
   const output: Record<string, Prisma.InputJsonValue> = {};
   for (const [key, item] of Object.entries(value)) {
     if (item === null || typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
-      output[key] = item;
+      if (item === null) output[key] = null;
+      else output[key] = item;
     } else if (item instanceof Date) {
       output[key] = item.toISOString();
     } else if (Array.isArray(item)) {

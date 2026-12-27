@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Queue } from "bullmq";
-import IORedis from "ioredis";
+import { Redis } from "ioredis";
 import type { NotificationEventType } from "@prisma/client";
 
 export const NOTIFICATIONS_DISPATCH_QUEUE = "notifications-dispatch";
@@ -24,7 +24,7 @@ const dispatchJobOptions = {
 @Injectable()
 export class NotificationQueuesService implements OnModuleDestroy {
   private readonly logger = new Logger(NotificationQueuesService.name);
-  private readonly redis: IORedis | null;
+  private readonly redis: Redis | null;
   private readonly dispatchQueue: Queue | null;
   private readonly remindersQueue: Queue | null;
 
@@ -38,7 +38,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
       return;
     }
 
-    this.redis = new IORedis(redisUrl, {
+    this.redis = new Redis(redisUrl, {
       maxRetriesPerRequest: null,
       enableReadyCheck: true,
       lazyConnect: false,
@@ -62,7 +62,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
     return Boolean(this.redis && this.dispatchQueue && this.remindersQueue);
   }
 
-  createWorkerConnection(): IORedis | null {
+  createWorkerConnection(): Redis | null {
     return this.redis?.duplicate({ maxRetriesPerRequest: null }) ?? null;
   }
 
