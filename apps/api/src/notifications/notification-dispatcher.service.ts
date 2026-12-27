@@ -155,7 +155,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
       where: { id: bookingId },
       select: { id: true, status: true, startsAt: true },
     });
-    if (!booking || booking.status !== "CONFIRMED") return;
+    if (!booking || !["CONFIRMED", "RESCHEDULED"].includes(booking.status)) return;
     try {
       await this.queues.scheduleBookingReminders(booking.id, booking.startsAt);
     } catch (error) {
@@ -182,7 +182,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     });
     if (
       !booking ||
-      booking.status !== "CONFIRMED" ||
+      !["CONFIRMED", "RESCHEDULED"].includes(booking.status) ||
       booking.startsAt.toISOString() !== expectedStartAt
     ) return;
 

@@ -42,6 +42,7 @@ export function eventLabel(log: NotificationLog): string {
     case "BOOKING_CONFIRMED": return service + " is confirmed.";
     case "BOOKING_CANCELLED": return service + " was cancelled.";
     case "BOOKING_RESCHEDULED": return service + " has a new appointment time.";
+    case "BOOKING_MANUAL_RESOLUTION": return "Payment was received after the booking hold expired. Our team will contact you about a refund or resolution.";
     case "PAYMENT_CONFIRMED": return "Payment for " + service + " was confirmed.";
     case "REMINDER_24H": return "Your booking is tomorrow.";
     case "REMINDER_2H": return "Your booking starts in about two hours.";

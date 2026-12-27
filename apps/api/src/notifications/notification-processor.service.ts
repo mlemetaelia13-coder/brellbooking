@@ -4,7 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { Worker, type Job } from "bullmq";
 import type { NotificationLog } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { NotificationQueuesService, NOTIFICATIONS_DISPATCH_QUEUE, SCHEDULED_REMINDERS_QUEUE, type ReminderJobData } from "./notification-queues.service.js";
+import { NotificationQueuesService, NOTIFICATIONS_DISPATCH_QUEUE, SCHEDULED_REMINDERS_QUEUE, BOOKING_LIFECYCLE_QUEUE, type ReminderJobData } from "./notification-queues.service.js";
 import { NotificationDispatcherService } from "./notification-dispatcher.service.js";
 import { EmailChannelAdapter } from "./channels/email-channel.adapter.js";
 import { SmsChannelAdapter } from "./channels/sms-channel.adapter.js";
@@ -19,6 +19,7 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationProcessor.name);
   private dispatchWorker: Worker | null = null;
   private remindersWorker: Worker | null = null;
+  private lifecycleWorker: Worker | null = null;
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
@@ -38,7 +39,8 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
     }
     const dispatchConnection = this.queues.createWorkerConnection();
     const reminderConnection = this.queues.createWorkerConnection();
-    if (!dispatchConnection || !reminderConnection) {
+    const lifecycleConnection = this.queues.createWorkerConnection();
+    if (!dispatchConnection || !reminderConnection || !lifecycleConnection) {
       this.logger.warn("Notification workers are dormant until REDIS_URL is configured.");
       return;
     }
@@ -60,6 +62,14 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
       (job) => this.processReminder(job),
       { connection: reminderConnection, concurrency: 5, settings: { backoffStrategy } },
     );
+    this.lifecycleWorker = new Worker(
+      BOOKING_LIFECYCLE_QUEUE,
+      (job) => this.processLifecycle(job),
+      { connection: lifecycleConnection, concurrency: 5, settings: { backoffStrategy } },
+    );
+    void this.queues.scheduleAutoCompletion().catch((error: unknown) => {
+      this.logger.warn("Could not register booking auto-completion schedule: " + errorMessage(error));
+    });
 
     this.dispatchWorker.on("failed", (job, error) => {
       this.logger.error("Notification job " + (job?.id || "unknown") + " failed: " + error.message);
@@ -67,8 +77,66 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
     this.remindersWorker.on("failed", (job, error) => {
       this.logger.error("Reminder job " + (job?.id || "unknown") + " failed: " + error.message);
     });
+    this.lifecycleWorker.on("failed", (job, error) => {
+      this.logger.error("Booking lifecycle job " + (job?.id || "unknown") + " failed: " + error.message);
+    });
     this.dispatchWorker.on("error", (error) => this.logger.error("Notification worker error: " + error.message));
     this.remindersWorker.on("error", (error) => this.logger.error("Reminder worker error: " + error.message));
+    this.lifecycleWorker.on("error", (error) => this.logger.error("Booking lifecycle worker error: " + error.message));
+  }
+
+  private async processLifecycle(job: Job): Promise<void> {
+    if (job.name === "release-expired-hold") {
+      const data = job.data as { bookingId: string; expectedExpiresAt: string };
+      const expected = new Date(data.expectedExpiresAt);
+      const now = new Date();
+      await this.prisma.$transaction(async (tx) => {
+        const booking = await tx.booking.findFirst({
+          where: { id: data.bookingId, status: { in: ["HELD", "PENDING_PAYMENT"] }, holdExpiresAt: { lte: now } },
+          select: { id: true, status: true, holdExpiresAt: true },
+        });
+        if (!booking || !booking.holdExpiresAt || booking.holdExpiresAt.getTime() !== expected.getTime()) return;
+        const updated = await tx.booking.updateMany({
+          where: { id: booking.id, status: booking.status, holdExpiresAt: { lte: now } },
+          data: { status: "EXPIRED", holdExpiresAt: null },
+        });
+        if (updated.count !== 1) return;
+        await tx.bookingAllocation.updateMany({
+          where: { bookingId: booking.id, status: { in: ["HELD", "PENDING_PAYMENT"] } },
+          data: { status: "EXPIRED", expiresAt: null },
+        });
+        await tx.bookingStatusLog.create({
+          data: { bookingId: booking.id, fromStatus: booking.status, toStatus: "EXPIRED", actorType: "SYSTEM", reason: "Booking hold expired." },
+        });
+      }, { isolationLevel: "Serializable" });
+      return;
+    }
+
+    if (job.name === "auto-complete-confirmed-bookings") {
+      const due = await this.prisma.booking.findMany({
+        where: { status: { in: ["CONFIRMED", "RESCHEDULED"] }, endsAt: { lt: new Date() } },
+        orderBy: { endsAt: "asc" },
+        take: 100,
+        select: { id: true, status: true },
+      });
+      for (const booking of due) {
+        await this.prisma.$transaction(async (tx) => {
+          const now = new Date();
+          const updated = await tx.booking.updateMany({
+            where: { id: booking.id, status: booking.status, endsAt: { lt: now } },
+            data: { status: "COMPLETED", completedAt: now },
+          });
+          if (updated.count !== 1) return;
+          await tx.bookingAllocation.updateMany({
+            where: { bookingId: booking.id, status: { in: ["CONFIRMED", "RESCHEDULED"] } },
+            data: { status: "COMPLETED", expiresAt: null },
+          });
+          await tx.bookingStatusLog.create({
+            data: { bookingId: booking.id, fromStatus: booking.status, toStatus: "COMPLETED", actorType: "SYSTEM" },
+          });
+        }, { isolationLevel: "Serializable" });
+      }
+    }
   }
 
   private async processDispatch(job: Job<DispatchJobData>): Promise<void> {
@@ -127,6 +195,7 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
     await Promise.allSettled([
       this.dispatchWorker?.close(),
       this.remindersWorker?.close(),
+      this.lifecycleWorker?.close(),
     ].filter((value): value is Promise<void> => Boolean(value)));
   }
 }

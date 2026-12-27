@@ -7,6 +7,7 @@ import type { NotificationEventType } from "@prisma/client";
 
 export const NOTIFICATIONS_DISPATCH_QUEUE = "notifications-dispatch";
 export const SCHEDULED_REMINDERS_QUEUE = "scheduled-reminders";
+export const BOOKING_LIFECYCLE_QUEUE = "booking-lifecycle";
 
 export type ReminderJobData = {
   bookingId: string;
@@ -27,6 +28,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
   private readonly redis: Redis | null;
   private readonly dispatchQueue: Queue | null;
   private readonly remindersQueue: Queue | null;
+  private readonly lifecycleQueue: Queue | null;
 
   constructor(@Inject(ConfigService) config: ConfigService) {
     const redisUrl = config.get<string>("REDIS_URL");
@@ -34,6 +36,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
       this.redis = null;
       this.dispatchQueue = null;
       this.remindersQueue = null;
+      this.lifecycleQueue = null;
       this.logger.warn("REDIS_URL is not configured; notification outbox rows will remain PENDING.");
       return;
     }
@@ -56,10 +59,19 @@ export class NotificationQueuesService implements OnModuleDestroy {
         removeOnFail: false,
       },
     });
+    this.lifecycleQueue = new Queue(BOOKING_LIFECYCLE_QUEUE, {
+      connection: this.redis.duplicate({ maxRetriesPerRequest: null }),
+      defaultJobOptions: {
+        attempts: 5,
+        backoff: { type: "fivefold-exponential", delay: 5_000 },
+        removeOnComplete: 500,
+        removeOnFail: false,
+      },
+    });
   }
 
   get enabled(): boolean {
-    return Boolean(this.redis && this.dispatchQueue && this.remindersQueue);
+    return Boolean(this.redis && this.dispatchQueue && this.remindersQueue && this.lifecycleQueue);
   }
 
   createWorkerConnection(): Redis | null {
@@ -79,7 +91,37 @@ export class NotificationQueuesService implements OnModuleDestroy {
     return true;
   }
 
-  async scheduleBookingReminders(bookingId: string, startsAt: Date): Promise<void> {
+  async scheduleHoldExpiration(bookingId: string, expiresAt: Date | null): Promise<void> {
+    if (!this.lifecycleQueue || !expiresAt) return;
+    const jobId = "release-expired-hold-" + bookingId;
+    const existing = await this.lifecycleQueue.getJob(jobId);
+    if (existing) {
+      const state = await existing.getState();
+      if (state !== "active") await existing.remove();
+      else return;
+    }
+    await this.lifecycleQueue.add(
+      "release-expired-hold",
+      { bookingId, expectedExpiresAt: expiresAt.toISOString() },
+      { jobId, delay: Math.max(0, expiresAt.getTime() - Date.now()) },
+    );
+  }
+
+  async cancelHoldExpiration(bookingId: string): Promise<void> {
+    const job = await this.lifecycleQueue?.getJob("release-expired-hold-" + bookingId);
+    if (job) await job.remove().catch(() => undefined);
+  }
+
+  async scheduleAutoCompletion(): Promise<void> {
+    if (!this.lifecycleQueue) return;
+    await this.lifecycleQueue.add("auto-complete-confirmed-bookings", {}, {
+      jobId: "auto-complete-confirmed-bookings",
+      repeat: { pattern: "*/15 * * * *" },
+      removeOnComplete: 100,
+    });
+  }
+
+  async scheduleBookingReminders(bookingId: string, startsAt: Date): Promise<void>
     if (!this.remindersQueue) return;
 
     const now = Date.now();
@@ -136,6 +178,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
     await Promise.allSettled([
       this.dispatchQueue?.close(),
       this.remindersQueue?.close(),
+      this.lifecycleQueue?.close(),
     ].filter((value): value is Promise<void> => Boolean(value)));
     if (this.redis) await this.redis.quit().catch(() => undefined);
   }
