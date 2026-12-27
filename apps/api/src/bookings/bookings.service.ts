@@ -11,7 +11,7 @@ import { BookingReliabilityService } from "./booking-reliability.service.js";
 import { BookingStateMachineService } from "./booking-state-machine.service.js";
 import { generateAvailabilitySlots, localDateOf } from "../availability/slot-generator.js";
 import { canReserveSeats, reservedSeatsForWindow, type SeatAllocation } from "./resource-capacity.js";
-import type { AvailabilityQueryDto, BookingRescheduleDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
+import type { AvailabilityQueryDto, BookingRescheduleDto, BookingReviewDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
 
 const ACTIVE_ALLOCATION_STATUSES = ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] as const;
 const HOLD_DURATION_MS = 10 * 60_000;
