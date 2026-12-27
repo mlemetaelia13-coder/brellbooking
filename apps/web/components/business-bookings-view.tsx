@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarClock, Check, CircleX, Clock3, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
 import { authGet, authPatch } from "../lib/auth-api";
@@ -14,6 +14,7 @@ type Booking = {
   location: { id: string; name: string }; serviceItem: { id: string; name: string; durationMinutes: number };
   staffProfile?: { id: string; name: string } | null;
   paymentTransactions?: { status: string; amount: string; currency: string }[];
+  organization?: { policy?: { cancellationTerms?: string | null; cancellationWindowHours?: number } | null };
 };
 
 const statuses = ["ALL","HELD","PENDING_PAYMENT","PENDING_APPROVAL","CONFIRMED","RESCHEDULED","COMPLETED","NEEDS_MANUAL_RESOLUTION","DECLINED","CANCELLED","EXPIRED"];
@@ -30,6 +31,7 @@ export default function BusinessBookingsPage() {
   const [viewing,setViewing] = useState<Booking | null>(null);
   const [newDate,setNewDate] = useState("");
   const [reason,setReason] = useState("");
+  const confirmKeys = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -46,7 +48,9 @@ export default function BusinessBookingsPage() {
   async function action(id:string, kind:"confirm"|"decline"|"cancel", body:Record<string,unknown>={}) {
     setBusy(id); setError("");
     try {
-      await authPatch("business/bookings/"+id+"/"+kind,body,kind === "confirm" ? { "Idempotency-Key": crypto.randomUUID() } : {});
+      if (kind === "confirm") confirmKeys.current[id] ||= crypto.randomUUID();
+      await authPatch("business/bookings/"+id+"/"+kind,body,kind === "confirm" ? { "Idempotency-Key": confirmKeys.current[id] } : {});
+      if (kind === "confirm") delete confirmKeys.current[id];
       await load();
     }
     catch(cause) { setError(cause instanceof Error ? cause.message : "Unable to update booking."); }
@@ -76,7 +80,7 @@ export default function BusinessBookingsPage() {
         {loading?<p className="py-16 text-center text-sm text-text-secondary">Loading bookings…</p>:rows.length===0?<div className="mt-5 rounded-3xl border border-dashed border-border p-10 text-center"><CalendarClock size={28} className="mx-auto text-brand-ocean"/><h2 className="mt-3 text-base font-extrabold">No bookings found</h2><p className="mt-2 text-xs text-text-secondary">Customer bookings will appear here after they reserve a time.</p></div>:<div className="mt-5 space-y-3">{rows.map((item)=><BookingStateCard key={item.id} booking={item as BookingStateRecord} onOpen={()=>setViewing(item)}><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><strong className="text-sm">{item.bookingReference}</strong></div><h2 className="mt-2 text-sm font-extrabold">{item.customerName || "Customer details pending"} · {item.serviceItem.name}</h2><p className="mt-1 text-xs text-text-secondary">{item.location.name} · {item.staffProfile?.name || "Unassigned specialist"}</p><p className="mt-1 text-xs text-text-secondary">{when(item.startsAt)} · {item.serviceItem.durationMinutes} min</p><p className="mt-1 text-xs text-text-secondary">{item.customerEmail || "—"} · {item.customerPhone || "—"}</p></div><div className="text-right"><strong className="text-sm">{item.currency} {Number(item.amount).toLocaleString()}</strong><p className="mt-1 text-[10px] text-text-secondary">{item.paymentTransactions?.[0]?.status || "No payment record"}</p></div></div>
           <div className="mt-4 flex flex-wrap gap-2">{item.status==="PENDING_APPROVAL"?<button disabled={busy===item.id} onClick={()=>void action(item.id,"confirm")} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-ocean px-3 text-[11px] font-bold text-white"><Check size={14}/>Confirm</button>:null}{["HELD","PENDING_PAYMENT","PENDING_APPROVAL"].includes(item.status)?<button disabled={busy===item.id} onClick={()=>void action(item.id,"decline",{reason:"Declined by merchant"})} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-[11px] font-bold"><CircleX size={14}/>Decline</button>:null}{["CONFIRMED","RESCHEDULED"].includes(item.status)?<button onClick={()=>{setEditing(item);setReason("");}} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-[11px] font-bold"><Clock3 size={14}/>Reschedule</button>:null}{["HELD","PENDING_PAYMENT","PENDING_APPROVAL","CONFIRMED","RESCHEDULED","NEEDS_MANUAL_RESOLUTION"].includes(item.status)?<button disabled={busy===item.id} onClick={()=>void action(item.id,"cancel",{reason:"Cancelled by merchant"})} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-300 px-3 text-[11px] font-bold text-red-600"><X size={14}/>Cancel</button>:null}</div>
         </BookingStateCard>)}</div>}
-        <BookingDetailDrawer booking={viewing as BookingStateRecord | null} open={Boolean(viewing)} onClose={()=>setViewing(null)} />
+        <BookingDetailDrawer booking={viewing as BookingStateRecord | null} open={Boolean(viewing)} onClose={()=>setViewing(null)} cancellationTerms={viewing?.organization?.policy?.cancellationTerms} />
         {editing?<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 sm:items-center"><div className="bb-glass w-full max-w-md rounded-3xl p-5"><div className="flex items-center justify-between"><h2 className="text-base font-extrabold">Reschedule {editing.bookingReference}</h2><button onClick={()=>setEditing(null)} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-lg border border-border"><X size={15}/></button></div><label className="mt-5 block text-xs font-bold">New appointment time<input type="datetime-local" value={newDate} onChange={(event)=>setNewDate(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-border bg-canvas px-3 text-sm"/></label><label className="mt-3 block text-xs font-bold">Reason<textarea value={reason} onChange={(event)=>setReason(event.target.value)} rows={3} className="mt-2 w-full rounded-xl border border-border bg-canvas p-3 text-sm"/></label><button onClick={()=>void reschedule()} disabled={!newDate||Boolean(busy)} className="mt-4 h-11 w-full rounded-xl bg-brand-ocean text-sm font-bold text-white">Save new time</button></div></div>:null}
       </div>
     </main>

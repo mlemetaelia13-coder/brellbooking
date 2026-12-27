@@ -418,6 +418,7 @@ export class BookingsService {
       include: {
         location: { select: { id: true, name: true } },
         serviceItem: { select: { id: true, name: true, durationMinutes: true } },
+        organization: { select: { policy: { select: { cancellationTerms: true, cancellationWindowHours: true } } } },
         staffProfile: { select: { id: true, name: true } },
         paymentTransactions: { orderBy: { createdAt: "desc" }, take: 1 },
       },

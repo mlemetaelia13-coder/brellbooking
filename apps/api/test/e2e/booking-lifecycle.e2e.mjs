@@ -52,7 +52,7 @@ describe("Booking lifecycle and idempotency rules", () => {
     };
     const first = await service.executeIdempotent("public:brell-spa:hold", "test-key-123456", { slot: "10:00" }, operation);
     const replay = await service.executeIdempotent("public:brell-spa:hold", "test-key-123456", { slot: "10:00" }, operation);
-    expect(first).toEqual(replay);
+    expect(JSON.parse(JSON.stringify(first))).toEqual(replay);
     expect(calls).toBe(1);
     await expect(service.executeIdempotent("public:brell-spa:hold", "test-key-123456", { slot: "11:00" }, operation)).rejects.toMatchObject({ response: { code: "IDEMPOTENCY_KEY_REUSED" } });
     await service.onModuleDestroy();

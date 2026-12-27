@@ -75,6 +75,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [conflictRecovery, setConflictRecovery] = useState(false);
   const holdIdempotencyKey = useRef<string | null>(null);
   const checkoutIdempotencyKey = useRef<string | null>(null);
@@ -157,7 +158,8 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
       setStep(3);
       holdIdempotencyKey.current = null;
       checkoutIdempotencyKey.current = null;
-      setError("Your booking hold has been released. Choose another time whenever you are ready.");
+      setError("");
+      setNotice("Your booking hold has been released. You can choose another time whenever you are ready.");
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Network connection interrupted. Your hold remains reserved until its expiry; retry when you are online."
@@ -244,9 +246,9 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
               <h2 className="text-xl font-extrabold">Pick a date and time</h2>
               <p className="mt-1 text-sm text-text-secondary">{service?.name} · {selectedPerson?.name || "Any available specialist"}</p>
               <label className="mt-5 block text-xs font-bold">Appointment date<input type="date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-border bg-canvas px-3 text-sm"/></label>
-              <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-extrabold">Available time slots</h3><span className="text-[11px] text-text-secondary">{prettyDate(date)}</span></div>
+              <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-extrabold">Available time slots</h3><span className="text-[11px] text-text-secondary">{conflictRecovery ? "Nearest available times" : prettyDate(date)}</span></div>
               {conflictRecovery ? <div role="alert" className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-xs text-amber-800 dark:text-amber-200">That slot was just taken. Choose one of the nearest available times below.</div> : null}
-              {slotLoading ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Array.from({length:6},(_,i)=><div key={i} className="h-11 animate-pulse rounded-xl bg-surface-secondary"/>)}</div> : slots.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map((slot) => <button key={slot.startAt} onClick={() => { if (selectedSlot !== slot.startAt) holdIdempotencyKey.current = null; setSelectedSlot(slot.startAt); setConflictRecovery(false); setError(""); }} className={"min-h-11 rounded-xl border px-3 text-xs font-bold " + (selectedSlot===slot.startAt ? "border-brand-ocean bg-brand-ocean text-white" : "border-border hover:border-brand-ocean")}>{timeLabel(slot.startAt)}</button>)}</div> : <p className="mt-3 rounded-xl bg-surface-secondary p-4 text-sm text-text-secondary">No available times for this date. Try another day or specialist.</p>}
+              {slotLoading ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Array.from({length:6},(_,i)=><div key={i} className="h-11 animate-pulse rounded-xl bg-surface-secondary"/>)}</div> : slots.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map((slot) => <button key={slot.startAt} onClick={() => { if (selectedSlot !== slot.startAt) holdIdempotencyKey.current = null; setSelectedSlot(slot.startAt); setConflictRecovery(false); setError(""); }} className={"min-h-11 rounded-xl border px-3 text-xs font-bold " + (selectedSlot===slot.startAt ? "border-brand-ocean bg-brand-ocean text-white" : "border-border hover:border-brand-ocean")}>{conflictRecovery ? new Intl.DateTimeFormat("en-TZ", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Africa/Dar_es_Salaam" }).format(new Date(slot.startAt)) : timeLabel(slot.startAt)}</button>)}</div> : <p className="mt-3 rounded-xl bg-surface-secondary p-4 text-sm text-text-secondary">No available times for this date. Try another day or specialist.</p>}
               <div className="mt-6 flex gap-2"><button onClick={() => setStep(2)} className="min-h-12 rounded-xl border border-border px-5 text-sm font-bold">Back</button><button onClick={() => void reserveSlot()} disabled={!selectedSlot || busy || slotLoading} className="min-h-12 flex-1 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Holding your slot…" : "Hold this time for 10 min"}</button></div>
             </> : null}
             {step === 4 && hold ? <>
@@ -268,6 +270,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
             </> : null}
           </div>
         )}
+        {notice ? <p role="status" className="mt-4 rounded-xl border border-brand-ocean/25 bg-brand-ocean/5 p-3 text-xs text-brand-ocean">{notice}</p> : null}
         {error ? <p role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">{error}</p> : null}
       </div>
 
