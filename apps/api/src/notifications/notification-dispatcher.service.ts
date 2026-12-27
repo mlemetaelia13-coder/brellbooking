@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import type { Prisma, NotificationEventType, NotificationChannel } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import type { NotificationEventType, NotificationChannel } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationQueuesService } from "./notification-queues.service.js";
 
@@ -282,7 +283,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
 }
 
 function toJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
-  const output: Record<string, Prisma.InputJsonValue> = {};
+  const output: Prisma.InputJsonObject = {};
   for (const [key, item] of Object.entries(value)) {
     if (item === null || typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
       if (item === null) output[key] = null;

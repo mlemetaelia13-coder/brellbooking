@@ -14,6 +14,8 @@ import { PermissionsGuard } from "../organizations/permissions.guard.js";
 import { RequirePermissions } from "../organizations/require-permissions.decorator.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationDispatcherService } from "./notification-dispatcher.service.js";
+// These DTO imports must remain runtime values so NestJS emits design:paramtypes metadata for ValidationPipe.
+ // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { RegisterPushTokenDto, UpdateNotificationPreferencesDto } from "./notifications.dto.js";
 
 @Controller("notifications")
