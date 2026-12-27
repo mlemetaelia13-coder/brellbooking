@@ -17,7 +17,35 @@ permissions:
 jobs:
   api-build-and-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: brellbook_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d brellbook_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/brellbook_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/brellbook_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/brellbook_test
+      REDIS_URL: redis://localhost:6379
     steps:
       - name: Checkout preview
         uses: actions/checkout@v4
@@ -30,11 +58,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Apply Prisma migrations to isolated CI PostgreSQL
+        run: pnpm --filter @brellbook/api prisma:migrate:deploy
 
       - name: Generate Prisma client, compile API and run tests
         run: pnpm --filter @brellbook/api test:e2e

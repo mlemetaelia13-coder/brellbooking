@@ -154,7 +154,7 @@ describe("Phase 06 notification reliability", () => {
     smsFailureMode = "once";
     await dispatcher.enqueueBookingEvent(fixture.bookingId, "BOOKING_CONFIRMED");
     const delivered = await waitFor(async () => {
-      const row = await prisma.notificationLog.findFirst({ where: { bookingId: fixture.bookingId, channel: "SMS" } });
+      const row = await prisma.notificationLog.findFirst({ where: { bookingId: fixture.bookingId, recipientUserId: fixture.customerId, channel: "SMS", eventType: "BOOKING_CONFIRMED" } });
       return row?.status === "DELIVERED" ? row : null;
     }, 60_000);
     expect(delivered.attempts).toBe(2);
@@ -196,8 +196,3 @@ describe("Phase 06 notification reliability", () => {
   }, 30_000);
 });
 
-afterAll(async () => {
-  if (!enabled) {
-    // The test suite remains discoverable, but requires an isolated test DB and Redis to run.
-  }
-});
