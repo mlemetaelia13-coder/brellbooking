@@ -15,7 +15,7 @@ export type MobileBookingState = {
   refundStatus?: string | null | undefined;
   serviceName?: string | undefined;
   locationName?: string | undefined;
-  cancellationTerms?: string | null;
+  cancellationTerms?: string | null | undefined;
 };
 
 export type MobileBookingStateActions = {
