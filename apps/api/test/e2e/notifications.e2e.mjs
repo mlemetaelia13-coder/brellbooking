@@ -45,7 +45,7 @@ beforeAll(async () => {
   await prisma.$connect();
   queues = new NotificationQueuesService(testConfig);
   dispatcher = new NotificationDispatcherService(prisma, queues);
-  processor = new NotificationProcessor(prisma, queues, dispatcher, fakeAdapter, smsAdapter, fakeAdapter, fakeAdapter, testConfig);
+  processor = new NotificationProcessor(prisma, queues, testConfig, dispatcher, fakeAdapter, smsAdapter, fakeAdapter, fakeAdapter);
   processor.onModuleInit();
   dispatcher.onModuleInit();
 });

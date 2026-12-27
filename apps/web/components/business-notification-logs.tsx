@@ -51,6 +51,7 @@ export function BusinessNotificationLogs() {
   const [rows, setRows] = useState<NotificationLog[]>([]);
   const [channel, setChannel] = useState<"ALL" | Channel>("ALL");
   const [status, setStatus] = useState<"ALL" | Status>("ALL");
+  const [bookingId, setBookingId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -60,8 +61,9 @@ export function BusinessNotificationLogs() {
     const params = new URLSearchParams();
     if (channel !== "ALL") params.set("channel", channel);
     if (status !== "ALL") params.set("status", status);
+    if (bookingId.trim()) params.set("bookingId", bookingId.trim());
     return params.toString();
-  }, [channel, status]);
+  }, [channel, status, bookingId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -126,6 +128,9 @@ export function BusinessNotificationLogs() {
             <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)} className="h-9 rounded-xl border border-border bg-canvas px-2 text-xs text-text-primary">
               {statuses.map((item) => <option key={item} value={item}>{item === "ALL" ? "All statuses" : item.replaceAll("_", " ")}</option>)}
             </select>
+          </label>
+          <label className="flex items-center gap-2 text-[11px] font-bold text-text-secondary">Booking ID
+            <input value={bookingId} onChange={(event) => setBookingId(event.target.value)} placeholder="Filter by booking ID" className="h-9 w-48 rounded-xl border border-border bg-canvas px-3 text-xs font-normal text-text-primary" />
           </label>
           <span className="ml-auto text-[10px] text-text-secondary">{rows.length} records · latest 100</span>
         </section>

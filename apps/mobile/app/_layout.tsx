@@ -8,7 +8,7 @@ import {
   Manrope_800ExtraBold,
 } from "@expo-google-fonts/manrope";
 import * as SplashScreen from "expo-splash-screen";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
@@ -23,6 +23,8 @@ void SplashScreen.preventAutoHideAsync();
 function AppNavigator() {
   const { theme } = useAppTheme();
   const router = useRouter();
+  const segments = useSegments();
+  const routeKey = segments.join("/");
 
   useEffect(() => {
     let active = true;
@@ -67,7 +69,7 @@ function AppNavigator() {
       active = false;
       responseSubscription.remove();
     };
-  }, [router]);
+  }, [router, routeKey]);
 
   return (
     <>

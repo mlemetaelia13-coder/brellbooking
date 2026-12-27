@@ -2,7 +2,7 @@ import {
   BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post,
   Query, UseGuards,
 } from "@nestjs/common";
-import { DevicePlatform, NotificationChannel, NotificationStatus } from "@prisma/client";
+import { NotificationChannel, NotificationStatus } from "@prisma/client";
 import { Expo } from "expo-server-sdk";
 import { AccessTokenGuard } from "../auth/access-token.guard.js";
 import { CurrentUser } from "../auth/current-user.decorator.js";

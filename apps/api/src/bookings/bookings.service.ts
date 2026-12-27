@@ -192,7 +192,6 @@ export class BookingsService {
         },
       });
     });
-    await this.notifications.enqueueBookingEvent(booking, "BOOKING_HELD", { expiresAt: holdExpiresAt.toISOString() });
     return { bookingId: booking.id, bookingReference: booking.bookingReference, holdExpiresAt: holdExpiresAt.toISOString(), status: booking.status };
   }
 

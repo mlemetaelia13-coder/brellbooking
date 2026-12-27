@@ -65,12 +65,15 @@ export class NotificationQueuesService implements OnModuleDestroy {
     return this.redis?.duplicate({ maxRetriesPerRequest: null }) ?? null;
   }
 
-  async enqueueNotification(notificationLogId: string): Promise<boolean> {
+  async enqueueNotification(notificationLogId: string, manualRetry = false): Promise<boolean> {
     if (!this.dispatchQueue) return false;
+    const jobId = manualRetry
+      ? "notification-" + notificationLogId + "-retry-" + Date.now()
+      : "notification-" + notificationLogId;
     await this.dispatchQueue.add(
       "dispatch-notification",
       { notificationLogId },
-      { ...dispatchJobOptions, jobId: "notification-" + notificationLogId },
+      { ...dispatchJobOptions, jobId },
     );
     return true;
   }

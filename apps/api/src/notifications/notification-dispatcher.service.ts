@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma, type NotificationEventType } from "@prisma/client";
-import type { NotificationChannel, NotificationPreference } from "@prisma/client";
+import type { NotificationChannel } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationQueuesService } from "./notification-queues.service.js";
 
