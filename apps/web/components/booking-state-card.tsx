@@ -24,7 +24,6 @@ export type BookingStateRecord = {
     businessProfile?: { displayName?: string | null } | null;
     policy?: { cancellationTerms?: string | null; cancellationWindowHours?: number; allowReschedule?: boolean } | null;
   };
-  paymentTransactions?: Array<{ id: string; status: string; amount: string; currency: string; createdAt: string; merchantReference: string }>;
 };
 
 const styles: Record<string, string> = {
