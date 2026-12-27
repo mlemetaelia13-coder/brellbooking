@@ -92,24 +92,35 @@ export class NotificationQueuesService implements OnModuleDestroy {
   }
 
   async scheduleHoldExpiration(bookingId: string, expiresAt: Date | null): Promise<void> {
-    if (!this.lifecycleQueue || !expiresAt) return;
-    const jobId = "release-expired-hold-" + bookingId;
-    const existing = await this.lifecycleQueue.getJob(jobId);
-    if (existing) {
-      const state = await existing.getState();
-      if (state !== "active") await existing.remove();
-      else return;
+    if (!this.lifecycleQueue || !expiresAt || !this.redis) return;
+    const mappingKey = "booking:hold-job:" + bookingId;
+    const previousId = await this.redis.get(mappingKey).catch(() => null);
+    if (previousId) {
+      const previous = await this.lifecycleQueue.getJob(previousId);
+      if (previous && await previous.getState() !== "active") {
+        await previous.remove().catch(() => undefined);
+      }
     }
+    // Include the expiry timestamp: a checkout can extend a hold while its earlier
+    // delayed job is already active. The stale job then safely no-ops in the worker.
+    const jobId = "release-expired-hold-" + bookingId + "-" + expiresAt.getTime();
     await this.lifecycleQueue.add(
       "release-expired-hold",
       { bookingId, expectedExpiresAt: expiresAt.toISOString() },
       { jobId, delay: Math.max(0, expiresAt.getTime() - Date.now()) },
     );
+    await this.redis.set(mappingKey, jobId, "EX", 7 * 24 * 60 * 60);
   }
 
   async cancelHoldExpiration(bookingId: string): Promise<void> {
-    const job = await this.lifecycleQueue?.getJob("release-expired-hold-" + bookingId);
-    if (job) await job.remove().catch(() => undefined);
+    if (!this.lifecycleQueue || !this.redis) return;
+    const mappingKey = "booking:hold-job:" + bookingId;
+    const jobId = await this.redis.get(mappingKey).catch(() => null);
+    if (jobId) {
+      const job = await this.lifecycleQueue.getJob(jobId);
+      if (job && await job.getState() !== "active") await job.remove().catch(() => undefined);
+      await this.redis.del(mappingKey).catch(() => undefined);
+    }
   }
 
   async scheduleAutoCompletion(): Promise<void> {
