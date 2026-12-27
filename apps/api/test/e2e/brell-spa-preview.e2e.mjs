@@ -1,10 +1,11 @@
 import { describe, expect, test } from "@jest/globals";
+import { randomUUID } from "node:crypto";
 
 const apiBase = process.env.BRELLBOOK_E2E_URL?.replace(/\/$/, "");
 const enabled = Boolean(apiBase);
 
 describe("Brell Spa Preview booking concurrency", () => {
-  (enabled ? test : test.skip)("allows one of 20 simultaneous holds for the same therapist and slot", async () => {
+  (enabled ? test : test.skip)("allows exactly one of 50 simultaneous holds for the same therapist and slot", async () => {
     const base = apiBase.endsWith("/api") ? apiBase : apiBase + "/api";
     const businessResponse = await fetch(base + "/public/businesses/brell-spa");
     expect(businessResponse.status).toBe(200);
@@ -35,16 +36,47 @@ describe("Brell Spa Preview booking concurrency", () => {
     expect(selected).not.toBeNull();
     if (!selected) throw new Error("No free slot was found in the next 14 days.");
 
-    const attempts = await Promise.all(Array.from({ length: 20 }, () =>
+    const attempts = await Promise.all(Array.from({ length: 50 }, (_, index) =>
       fetch(base + "/public/businesses/brell-spa/bookings/hold", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": "stress-" + Date.now() + "-" + index + "-" + randomUUID() },
         body: JSON.stringify({ locationId, serviceItemId, staffProfileId, startAt: selected.startAt }),
       }),
     ));
-    const success = attempts.filter((response) => response.status === 201);
-    const conflicts = attempts.filter((response) => response.status === 409);
+    const results = await Promise.all(attempts.map(async (response) => ({
+      status: response.status,
+      body: await response.json().catch(() => ({})),
+    })));
+    const success = results.filter((response) => response.status === 201);
+    const conflicts = results.filter((response) => response.status === 409);
     expect(success).toHaveLength(1);
-    expect(conflicts).toHaveLength(19);
+    expect(conflicts).toHaveLength(49);
+
+    // Optional proof against the same Preview database used by the API.
+    // Set BOOKING_STRESS_DATABASE_URL to that Preview connection in a protected CI secret.
+    if (process.env.BOOKING_STRESS_DATABASE_URL) {
+      const { PrismaClient } = await import("@prisma/client");
+      const prisma = new PrismaClient({ datasources: { db: { url: process.env.BOOKING_STRESS_DATABASE_URL } } });
+      try {
+        const service = business.services.find((item) => item.id === serviceItemId);
+        const start = new Date(selected.startAt);
+        const end = new Date(start.getTime() + Number(service.durationMinutes) * 60_000);
+        const activeAllocations = await prisma.bookingAllocation.count({
+          where: {
+            locationId,
+            staffProfileId,
+            startsAt: { lt: end },
+            endsAt: { gt: start },
+            OR: [
+              { status: { in: ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+              { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+            ],
+          },
+        });
+        expect(activeAllocations).toBe(1);
+      } finally {
+        await prisma.$disconnect();
+      }
+    }
   });
 });
