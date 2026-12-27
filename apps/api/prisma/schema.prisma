@@ -72,9 +72,31 @@ enum NotificationChannel {
 }
 
 enum NotificationStatus {
+  PENDING
   QUEUED
-  SENT
+  DELIVERED
   FAILED
+  SKIPPED_PREFERENCE
+}
+
+enum NotificationRecipientType {
+  CUSTOMER
+  MERCHANT
+}
+
+enum NotificationEventType {
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  BOOKING_RESCHEDULED
+  PAYMENT_CONFIRMED
+  REMINDER_24H
+  REMINDER_2H
+  NEW_MERCHANT_BOOKING
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
 }
 
 model User {
@@ -98,6 +120,9 @@ model User {
   memberships           OrganizationMember[]
   sentInvites           OrganizationInvite[]   @relation("InviteCreator")
   auditEvents            SecurityAuditLog[]
+  notificationPreference NotificationPreference?
+  devicePushTokens       DevicePushToken[]
+  notificationLogs       NotificationLog[]       @relation("NotificationRecipient")
 
   @@index([createdAt])
   @@map("users")
@@ -181,6 +206,7 @@ model Organization {
   photos BusinessPhoto[]
   reviews CustomerReview[]
   policy BusinessPolicy?
+  notificationLogs NotificationLog[]
 
   @@index([ownerId])
   @@map("organizations")
@@ -562,23 +588,64 @@ model PaymentTransaction {
 }
 
 model NotificationLog {
-  id          String             @id @default(uuid()) @db.Uuid
-  bookingId   String?            @map("booking_id") @db.Uuid
-  channel     NotificationChannel
-  status      NotificationStatus @default(QUEUED)
-  recipient   String             @db.VarChar(320)
-  event       String             @db.VarChar(80)
-  payload     Json               @default("{}") @db.JsonB
-  providerId  String?            @map("provider_id") @db.VarChar(160)
-  attempts    Int                @default(0)
-  lastError   String?            @map("last_error") @db.VarChar(1200)
-  sentAt      DateTime?          @map("sent_at") @db.Timestamptz(6)
-  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  booking     Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  id                String                     @id @default(uuid()) @db.Uuid
+  idempotencyKey    String                     @unique @map("idempotency_key") @db.VarChar(512)
+  organizationId    String                     @map("organization_id") @db.Uuid
+  bookingId         String?                    @map("booking_id") @db.Uuid
+  recipientType     NotificationRecipientType  @map("recipient_type")
+  recipientAddress  String                     @map("recipient_address") @db.VarChar(512)
+  recipientUserId   String?                    @map("recipient_user_id") @db.Uuid
+  channel           NotificationChannel
+  eventType         NotificationEventType      @map("event_type")
+  templateKey       String                     @map("template_key") @db.VarChar(120)
+  payload           Json                       @default("{}") @db.JsonB
+  status            NotificationStatus         @default(PENDING)
+  attempts          Int                        @default(0)
+  providerName      String?                    @map("provider_name") @db.VarChar(80)
+  providerMessageId String?                    @map("provider_message_id") @db.VarChar(200)
+  lastError         String?                    @map("last_error") @db.Text
+  scheduledFor      DateTime                   @default(now()) @map("scheduled_for") @db.Timestamptz(6)
+  sentAt            DateTime?                  @map("sent_at") @db.Timestamptz(6)
+  createdAt         DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization      Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  booking           Booking?                   @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  recipientUser    User?                       @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
 
-  @@index([status, createdAt])
-  @@index([bookingId, event])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, channel, status, createdAt])
+  @@index([bookingId, eventType])
+  @@index([recipientUserId, createdAt])
+  @@index([status, scheduledFor])
   @@map("notification_logs")
+}
+
+model NotificationPreference {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  emailEnabled    Boolean  @default(true) @map("email_enabled")
+  smsEnabled      Boolean  @default(true) @map("sms_enabled")
+  whatsappEnabled Boolean  @default(true) @map("whatsapp_enabled")
+  pushEnabled     Boolean  @default(true) @map("push_enabled")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model DevicePushToken {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  platform      DevicePlatform
+  expoPushToken String         @unique @map("expo_push_token") @db.VarChar(255)
+  deviceName    String?        @map("device_name") @db.VarChar(160)
+  isActive      Boolean        @default(true) @map("is_active")
+  lastSeenAt    DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("device_push_tokens")
 }
 
 model BusinessPhoto {

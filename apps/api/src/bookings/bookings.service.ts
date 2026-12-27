@@ -220,7 +220,11 @@ export class BookingsService {
       await tx.bookingStatusLog.create({ data: { bookingId: booking.id, fromStatus: "HELD", toStatus: nextStatus, actorType: "CUSTOMER" } });
       return result;
     });
-    await this.notifications.enqueueBookingEvent(updated, paymentRequired ? "BOOKING_AWAITING_PAYMENT" : "BOOKING_CONFIRMED");
+    await this.notifications.enqueueBookingEvent(updated, "NEW_MERCHANT_BOOKING");
+    if (updated.status === "CONFIRMED") {
+      await this.notifications.enqueueBookingEvent(updated, "BOOKING_CONFIRMED");
+      await this.notifications.scheduleBookingReminders(updated.id);
+    }
     return { bookingId: updated.id, bookingReference: updated.bookingReference, status: updated.status, paymentRequired, amount: updated.amount.toString(), currency: updated.currency };
   }
 
@@ -252,7 +256,10 @@ export class BookingsService {
     });
     if (!completedNow) return;
     const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
-    if (booking) await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", { passCode: booking.passCode });
+    if (booking) {
+      await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", { passCode: booking.passCode });
+      if (booking.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(booking.id);
+    }
   }
 
   async listBusinessBookings(tenant: TenantContext, filters: { status?: string; locationId?: string; staffProfileId?: string; from?: string; to?: string }) {
@@ -292,6 +299,7 @@ export class BookingsService {
       return updated;
     });
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CONFIRMED", { passCode: result.passCode });
+    await this.notifications.scheduleBookingReminders(result.id);
     return result;
   }
 
@@ -305,7 +313,8 @@ export class BookingsService {
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "DECLINED", actorUserId: userId, actorType: "MERCHANT", reason } });
       return updated;
     });
-    await this.notifications.enqueueBookingEvent(result, "BOOKING_DECLINED", { reason });
+    await this.notifications.cancelBookingReminders(result.id);
+    await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, declined: true });
     return result;
   }
 
@@ -344,7 +353,9 @@ export class BookingsService {
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: booking.status, actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { rescheduledTo: startAt.toISOString() } } });
       return updated;
     });
-    await this.notifications.enqueueBookingEvent(result, "BOOKING_RESCHEDULED", { startsAt: startAt.toISOString() });
+    await this.notifications.cancelBookingReminders(result.id);
+    await this.notifications.enqueueBookingEvent(result, "BOOKING_RESCHEDULED", { startAt: startAt.toISOString(), reason });
+    if (result.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(result.id);
     return result;
   }
 
@@ -360,6 +371,7 @@ export class BookingsService {
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CANCELLED", actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { refundEligible } } });
       return updated;
     });
+    await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, refundEligible });
     return { ...result, refundEligible, refundStatus: "MANUAL_REVIEW_REQUIRED" };
   }
