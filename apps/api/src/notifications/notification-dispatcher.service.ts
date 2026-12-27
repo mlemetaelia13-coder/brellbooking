@@ -283,7 +283,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
 }
 
 function toJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
-  const output: Prisma.InputJsonObject = {};
+  const output: Record<string, Prisma.InputJsonValue | null> = {};
   for (const [key, item] of Object.entries(value)) {
     if (item === null || typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
       if (item === null) output[key] = null;
@@ -298,7 +298,7 @@ function toJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
       output[key] = toJsonObject(item as Record<string, unknown>);
     }
   }
-  return output;
+  return output as Prisma.InputJsonObject;
 }
 
 function errorMessage(error: unknown): string {

@@ -82,12 +82,12 @@ export async function authPost<T>(path: string, body: Record<string, unknown>): 
   const requiresAuth = needsAuthentication(endpoint);
   if (requiresAuth) await ensureAccessToken();
 
-  const send = () => fetch(\`\${API_BASE}/api/\${endpoint}\`, {
+  const send = () => fetch(`${API_BASE}/api/${endpoint}`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(requiresAuth && accessToken ? { Authorization: \`Bearer \${accessToken}\` } : {}),
+      ...(requiresAuth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -104,12 +104,12 @@ export async function authPatch<T>(path: string, body: Record<string, unknown>):
   const requiresAuth = needsAuthentication(endpoint);
   if (requiresAuth) await ensureAccessToken();
 
-  const send = () => fetch(\`\${API_BASE}/api/\${endpoint}\`, {
+  const send = () => fetch(`${API_BASE}/api/${endpoint}`, {
     method: "PATCH",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(requiresAuth && accessToken ? { Authorization: \`Bearer \${accessToken}\` } : {}),
+      ...(requiresAuth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -125,7 +125,7 @@ async function refreshSession(): Promise<boolean> {
   const refreshToken = await readRefreshToken();
   if (!refreshToken) return false;
   try {
-    const response = await fetch(\`\${API_BASE}/api/auth/refresh\`, {
+    const response = await fetch(`${API_BASE}/api/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken, platform: "mobile" }),
@@ -150,9 +150,9 @@ export async function authGet<T>(path: string): Promise<T> {
   if (requiresAuth) await ensureAccessToken();
 
   const send = (token: string | null) =>
-    fetch(\`\${API_BASE}/api/\${endpoint}\`, {
+    fetch(`${API_BASE}/api/${endpoint}`, {
       credentials: "include",
-      headers: requiresAuth && token ? { Authorization: \`Bearer \${token}\` } : {},
+      headers: requiresAuth && token ? { Authorization: `Bearer ${token}` } : {},
     });
 
   let response = await send(accessToken);
