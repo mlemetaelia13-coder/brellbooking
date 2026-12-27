@@ -78,7 +78,7 @@ export class BookingsService {
     if (requestedSeats > 1 && !service.resourceType) throw new BadRequestException("This service does not support group-seat reservations.");
     const resources = service.resourceType
       ? await this.prisma.resourceItem.findMany({
-          where: { organizationId: organization.id, locationId: location.id, type: service.resourceType, isActive: true },
+          where: { organizationId: organization.id, OR: [{ locationId: location.id }, { locationId: null }], type: service.resourceType, isActive: true },
           select: { id: true, capacity: true },
           orderBy: { name: "asc" },
         })
@@ -186,7 +186,7 @@ export class BookingsService {
     if (requestedSeats > 1 && !service.resourceType) throw new BadRequestException("This service does not support group-seat reservations.");
     const resourceCandidates = service.resourceType
       ? await this.prisma.resourceItem.findMany({
-          where: { organizationId: organization.id, locationId: input.locationId, type: service.resourceType, isActive: true },
+          where: { organizationId: organization.id, OR: [{ locationId: input.locationId }, { locationId: null }], type: service.resourceType, isActive: true },
           select: { id: true, capacity: true },
           orderBy: { name: "asc" },
         })
@@ -678,7 +678,7 @@ export class BookingsService {
     const staffId = staffProfileId ?? booking.staffProfileId;
     const resourceCandidates = service.resourceType
       ? await this.prisma.resourceItem.findMany({
-          where: { organizationId: tenant.id, locationId: booking.locationId, type: service.resourceType, isActive: true },
+          where: { organizationId: tenant.id, OR: [{ locationId: booking.locationId }, { locationId: null }], type: service.resourceType, isActive: true },
           select: { id: true, capacity: true },
           orderBy: { name: "asc" },
         })

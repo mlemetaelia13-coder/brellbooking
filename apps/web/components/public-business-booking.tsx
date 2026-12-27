@@ -219,7 +219,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
               <p className="mt-1 text-sm text-text-secondary">Select a service and the Brell Spa branch you want to visit.</p>
               <div className="mt-5 grid gap-3">
                 {business.services.map((item) => (
-                  <button key={item.id} onClick={() => setServiceId(item.id)} className={"flex items-start justify-between gap-4 rounded-2xl border p-4 text-left " + (serviceId === item.id ? "border-brand-ocean bg-brand-ocean/5" : "border-border hover:bg-surface-secondary")}>
+                  <button key={item.id} onClick={() => { setServiceId(item.id); setRequestedSeats(1); }} className={"flex items-start justify-between gap-4 rounded-2xl border p-4 text-left " + (serviceId === item.id ? "border-brand-ocean bg-brand-ocean/5" : "border-border hover:bg-surface-secondary")}>
                     <span className="min-w-0"><span className="block text-sm font-extrabold">{item.name}</span><span className="mt-1 block text-xs text-text-secondary">{item.category || "Treatment"} · {item.durationMinutes} min · {item.bufferAfterMinutes || 0} min turnaround</span>{item.description ? <span className="mt-2 block text-xs leading-5 text-text-secondary">{item.description}</span> : null}</span>
                     <span className="shrink-0 text-right"><strong className="block text-sm">{money(item.price,item.currency)}</strong>{item.usdPrice ? <span className="mt-1 block text-[11px] text-text-secondary">{money(item.usdPrice,"USD")}</span> : null}<span className="mt-2 block text-[10px] font-bold text-brand-ocean">{serviceId===item.id ? "Selected" : "Choose"}</span></span>
                   </button>
