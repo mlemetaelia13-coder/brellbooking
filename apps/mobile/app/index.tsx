@@ -26,7 +26,11 @@ type CustomerBooking = MobileBookingState & {
   currency?: string;
   serviceItem?: { name: string; durationMinutes: number };
   location?: { name: string; city?: string | null };
-  organization?: { slug: string; businessProfile?: { displayName?: string | null } | null };
+  organization?: {
+    slug: string;
+    businessProfile?: { displayName?: string | null } | null;
+    policy?: { cancellationTerms?: string | null; cancellationWindowHours?: number; allowReschedule?: boolean } | null;
+  };
   passCode?: string | null;
   customerReview?: { id: string; rating: number; body?: string | null; isVerified: boolean; createdAt: string } | null;
 };
@@ -229,6 +233,7 @@ export default function HomeScreen() {
                   refundStatus: booking.refundStatus,
                   serviceName: booking.serviceItem?.name,
                   locationName: booking.location?.name,
+                  cancellationTerms: booking.organization?.policy?.cancellationTerms,
                 }}
                 onPress={() => setSelectedBooking(booking)}
                 actions={{
@@ -238,7 +243,7 @@ export default function HomeScreen() {
                       .catch((cause) => Alert.alert("Payment unavailable", cause instanceof Error ? cause.message : "Unable to open payment."));
                   } } : {}),
                   ...(["HELD", "PENDING_PAYMENT"].includes(booking.status) ? {
-                    onCancelHold: () => Alert.alert("Cancel hold", "Release this temporary booking hold?", [
+                    onCancelHold: () => Alert.alert("Cancel hold", (booking.organization?.policy?.cancellationTerms || "A temporary hold has not been confirmed. Releasing it returns the slot to availability.") + "\n\nRelease this temporary booking hold?", [
                       { text: "Keep hold", style: "cancel" },
                       { text: "Release hold", style: "destructive", onPress: () => {
                         void authPatch("customer/bookings/" + booking.id + "/cancel", { reason: "Cancelled by customer." })
@@ -248,7 +253,7 @@ export default function HomeScreen() {
                     ]),
                   } : {}),
                   ...(["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"].includes(booking.status) ? {
-                    onCancelBooking: () => Alert.alert("Cancel booking", "Are you sure you want to cancel this booking?", [
+                    onCancelBooking: () => Alert.alert("Cancel booking", (booking.organization?.policy?.cancellationTerms || "Refund eligibility follows the business cancellation window and may require merchant review.") + "\n\nAre you sure you want to cancel this booking?", [
                       { text: "Keep booking", style: "cancel" },
                       { text: "Cancel booking", style: "destructive", onPress: () => {
                         void authPatch("customer/bookings/" + booking.id + "/cancel", { reason: "Cancelled by customer." })

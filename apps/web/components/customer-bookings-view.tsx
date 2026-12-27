@@ -71,7 +71,8 @@ export default function CustomerBookingsView() {
   }), [bookings]);
 
   async function cancelBooking(booking: CustomerBooking) {
-    if (typeof window !== "undefined" && !window.confirm("Cancel booking " + booking.bookingReference + "? Review the cancellation terms before confirming.")) return;
+    const cancellationTerms = booking.organization?.policy?.cancellationTerms?.trim() || "Refund eligibility is determined by the business cancellation window and may require merchant review.";
+    if (typeof window !== "undefined" && !window.confirm("Cancel booking " + booking.bookingReference + "?\n\nCancellation / refund terms:\n" + cancellationTerms + "\n\nContinue with cancellation?")) return;
     setBusyId(booking.id); setError(""); setNotice("");
     try {
       await authPatch("customer/bookings/" + booking.id + "/cancel", { reason: "Cancelled by customer." });

@@ -99,6 +99,7 @@ export function BookingDetailDrawer({ booking, visible, onClose }: {
             {booking.serviceName ? <Text style={[styles.body, { color: colors.textSecondary }]}>{booking.serviceName}</Text> : null}
             {booking.locationName ? <Text style={[styles.body, { color: colors.textSecondary }]}>{booking.locationName}</Text> : null}
             {booking.startsAt ? <View style={styles.info}><CalendarClock size={15} color={colors.primary}/><Text style={[styles.body, { color: colors.textSecondary }]}>{new Date(booking.startsAt).toLocaleString()}</Text></View> : null}
+            {["CONFIRMED", "RESCHEDULED"].includes(booking.status) && booking.cancellationTerms ? <View style={styles.details}><Text style={[styles.body, { color: colors.textPrimary, fontWeight: "800" }]}>Cancellation / refund policy</Text><Text style={[styles.body, { color: colors.textSecondary }]}>{booking.cancellationTerms}</Text></View> : null}
             {booking.cancelReason ? <Text style={[styles.body, { color: colors.textSecondary }]}>{booking.cancelReason}</Text> : null}
             {booking.refundStatus ? <Text style={[styles.body, { color: colors.textSecondary }]}>Refund: {booking.refundStatus.replaceAll("_", " ")}</Text> : null}
           </> : null}
