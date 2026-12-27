@@ -41,3 +41,8 @@ export class PesapalInitiateDto {
   @IsUUID() bookingId!: string;
   @IsOptional() @IsString() @MaxLength(2048) callbackUrl?: string;
 }
+
+export class BookingReviewDto {
+  @Type(() => Number) @IsInt() @Min(1) @Max(5) rating!: number;
+  @IsOptional() @IsString() @MaxLength(1200) body?: string;
+}
