@@ -51,6 +51,9 @@ enum BookingStatus {
   PENDING_PAYMENT
   PENDING_APPROVAL
   CONFIRMED
+  RESCHEDULED
+  COMPLETED
+  NEEDS_MANUAL_RESOLUTION
   DECLINED
   CANCELLED
   EXPIRED
@@ -60,6 +63,7 @@ enum PaymentTransactionStatus {
   INITIATED
   PENDING
   COMPLETED
+  REFUND_DUE
   FAILED
   REFUNDED
 }
@@ -88,6 +92,7 @@ enum NotificationEventType {
   BOOKING_CONFIRMED
   BOOKING_CANCELLED
   BOOKING_RESCHEDULED
+  BOOKING_MANUAL_RESOLUTION
   PAYMENT_CONFIRMED
   REMINDER_24H
   REMINDER_2H
@@ -507,6 +512,10 @@ model Booking {
   paymentRequired Boolean      @default(false) @map("payment_required")
   passCode      String?        @unique @map("pass_code") @db.VarChar(32)
   notes         String?        @db.VarChar(1200)
+  cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason  String?        @map("cancel_reason") @db.VarChar(1200)
+  completedAt   DateTime?      @map("completed_at") @db.Timestamptz(6)
+  refundStatus  String         @default("NOT_APPLICABLE") @map("refund_status") @db.VarChar(40)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -677,4 +686,21 @@ model CustomerReview {
 
   @@index([organizationId, isVerified, isPublished, createdAt])
   @@map("customer_reviews")
+}
+
+
+model BookingIdempotency {
+  id          String   @id @default(uuid()) @db.Uuid
+  scope       String   @db.VarChar(240)
+  key         String   @db.VarChar(240)
+  requestHash String   @map("request_hash") @db.Char(64)
+  status      String   @default("PROCESSING") @db.VarChar(20)
+  response    Json?    @db.JsonB
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("booking_idempotency")
 }
