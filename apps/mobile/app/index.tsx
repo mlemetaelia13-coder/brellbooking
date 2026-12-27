@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link } from "expo-router";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Link, useRouter } from "expo-router";
+import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getMobileTheme } from "@brellbook/tokens/mobile";
 import { Button } from "@brellbook/ui";
@@ -10,6 +10,8 @@ import { ThemeToggle } from "../src/components/theme-toggle";
 import { AppSymbol } from "../src/components/app-symbol";
 import { BrellBookIcon } from "../src/components/brellbook-icon";
 import { useAppTheme } from "../src/theme/theme-provider";
+import { authGet, authPatch, authPost } from "../src/auth/auth-client";
+import { BookingStateCard, BookingDetailDrawer, type MobileBookingState } from "../src/components/booking-state-card";
 
 const categoryItems = [
   { title: "Appointments", detail: "Salons, studios and professional services.", symbol: "calendar" as const },
@@ -18,10 +20,44 @@ const categoryItems = [
   { title: "Events", detail: "Tickets and scheduled events.", symbol: "saved" as const },
 ];
 
+type CustomerBooking = MobileBookingState & {
+  id: string;
+  amount?: string;
+  currency?: string;
+  serviceItem?: { name: string; durationMinutes: number };
+  location?: { name: string; city?: string | null };
+  organization?: { slug: string; businessProfile?: { displayName?: string | null } | null };
+  passCode?: string | null;
+};
+
 export default function HomeScreen() {
+  const router = useRouter();
   const { theme } = useAppTheme();
   const colors = getMobileTheme(theme).colors;
   const [activeTab, setActiveTab] = useState<NavigationTab>("explore");
+  const [customerBookings, setCustomerBookings] = useState<CustomerBooking[]>([]);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [bookingsError, setBookingsError] = useState("");
+  const [selectedBooking, setSelectedBooking] = useState<CustomerBooking | null>(null);
+  const [bookingsSignedOut, setBookingsSignedOut] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== "bookings") return;
+    let active = true;
+    setBookingsLoading(true);
+    setBookingsError("");
+    setBookingsSignedOut(false);
+    authGet<CustomerBooking[]>("customer/bookings")
+      .then((rows) => { if (active) setCustomerBookings(Array.isArray(rows) ? rows : []); })
+      .catch((cause) => {
+        if (!active) return;
+        const message = cause instanceof Error ? cause.message : "Unable to load bookings.";
+        setBookingsError(message);
+        setBookingsSignedOut(/authentication|unauthorized|session/i.test(message));
+      })
+      .finally(() => { if (active) setBookingsLoading(false); });
+    return () => { active = false; };
+  }, [activeTab]);
 
   const emptyState = {
     saved: {
@@ -94,6 +130,76 @@ export default function HomeScreen() {
               ))}
             </View>
           </>
+        ) : activeTab === "bookings" ? (
+          <View style={styles.bookingList}>
+            <Text style={[styles.eyebrow, { color: colors.primary }]}>YOUR RESERVATIONS</Text>
+            <Text style={[styles.heading, { color: colors.textPrimary }]}>Your bookings</Text>
+            <Text style={[styles.description, { color: colors.textSecondary }]}>Upcoming appointments, payment status and completed reservations.</Text>
+            {bookingsLoading ? Array.from({ length: 3 }, (_, i) => <View key={i} style={[styles.bookingSkeleton, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]} />) : null}
+            {bookingsError ? <View style={[styles.emptyState, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={[styles.description, { color: colors.textSecondary }]}>{bookingsError}</Text>{bookingsSignedOut ? <Link href="/login" style={styles.profileAction}>Sign in to view bookings</Link> : <Button onPress={() => setActiveTab("explore")} variant="primary">Explore BrellBook</Button>}</View> : null}
+            {!bookingsLoading && !bookingsError && customerBookings.length === 0 ? <View style={[styles.emptyState, { backgroundColor: colors.surface, borderColor: colors.border }]}><Text style={[styles.heading, { color: colors.textPrimary }]}>No bookings yet</Text><Text style={[styles.description, { color: colors.textSecondary }]}>Your bookings will appear here after you book using your BrellBook account email.</Text><Button onPress={() => setActiveTab("explore")} variant="primary">Explore BrellBook</Button></View> : null}
+            {customerBookings.map((booking) => (
+              <BookingStateCard
+                key={booking.id}
+                booking={{
+                  status: booking.status,
+                  bookingReference: booking.bookingReference,
+                  startsAt: booking.startsAt,
+                  endsAt: booking.endsAt,
+                  holdExpiresAt: booking.holdExpiresAt,
+                  cancelledAt: booking.cancelledAt,
+                  cancelReason: booking.cancelReason,
+                  refundStatus: booking.refundStatus,
+                  serviceName: booking.serviceItem?.name,
+                  locationName: booking.location?.name,
+                }}
+                onPress={() => setSelectedBooking(booking)}
+                actions={{
+                  ...(booking.status === "PENDING_PAYMENT" ? { onCompletePayment: () => {
+                    void authPost<{ redirectUrl: string }>("payments/pesapal/initiate", { bookingId: booking.id })
+                      .then((result) => Linking.openURL(result.redirectUrl))
+                      .catch((cause) => Alert.alert("Payment unavailable", cause instanceof Error ? cause.message : "Unable to open payment."));
+                  } } : {}),
+                  ...(["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"].includes(booking.status) ? {
+                    onCancelHold: () => Alert.alert("Cancel booking", "Are you sure you want to cancel this booking?", [
+                      { text: "Keep booking", style: "cancel" },
+                      { text: "Cancel booking", style: "destructive", onPress: () => {
+                        void authPatch("customer/bookings/" + booking.id + "/cancel", { reason: "Cancelled by customer." })
+                          .then(() => authGet<CustomerBooking[]>("customer/bookings"))
+                          .then((rows) => setCustomerBookings(Array.isArray(rows) ? rows : []))
+                          .catch((cause) => Alert.alert("Unable to cancel", cause instanceof Error ? cause.message : "Please retry."));
+                      } },
+                    ]),
+                    onCancelBooking: () => Alert.alert("Cancel booking", "Are you sure you want to cancel this booking?", [
+                      { text: "Keep booking", style: "cancel" },
+                      { text: "Cancel booking", style: "destructive", onPress: () => {
+                        void authPatch("customer/bookings/" + booking.id + "/cancel", { reason: "Cancelled by customer." })
+                          .then(() => authGet<CustomerBooking[]>("customer/bookings"))
+                          .then((rows) => setCustomerBookings(Array.isArray(rows) ? rows : []))
+                          .catch((cause) => Alert.alert("Unable to cancel", cause instanceof Error ? cause.message : "Please retry."));
+                      } },
+                    ]),
+                  } : {}),
+                }}
+              />
+            ))}
+            <BookingDetailDrawer
+              booking={selectedBooking ? {
+                status: selectedBooking.status,
+                bookingReference: selectedBooking.bookingReference,
+                startsAt: selectedBooking.startsAt,
+                endsAt: selectedBooking.endsAt,
+                holdExpiresAt: selectedBooking.holdExpiresAt,
+                cancelledAt: selectedBooking.cancelledAt,
+                cancelReason: selectedBooking.cancelReason,
+                refundStatus: selectedBooking.refundStatus,
+                serviceName: selectedBooking.serviceItem?.name,
+                locationName: selectedBooking.location?.name,
+              } : null}
+              visible={Boolean(selectedBooking)}
+              onClose={() => setSelectedBooking(null)}
+            />
+          </View>
         ) : (
           <View style={[styles.emptyState, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.heading, { color: colors.textPrimary }]}>{emptyState[activeTab].title}</Text>
@@ -169,6 +275,8 @@ const styles = StyleSheet.create({
   categoryCopy: { flex: 1, gap: 3 },
   categoryTitle: { fontSize: 13, fontFamily: "Manrope_700Bold" },
   categoryDetail: { fontSize: 11, lineHeight: 16, fontFamily: "Manrope_400Regular" },
-  emptyState: { marginTop: 90, padding: 23, borderRadius: 18, borderWidth: 1, gap: 12 },
+  emptyState: { marginTop: 22, padding: 23, borderRadius: 18, borderWidth: 1, gap: 12 },
+  bookingList: { gap: 13, paddingBottom: 20 },
+  bookingSkeleton: { height: 142, borderRadius: 20, borderWidth: 1 },
   profileAction: { alignSelf: "flex-start", color: "#0D9488", fontSize: 12, fontFamily: "Manrope_700Bold", paddingVertical: 12 },
 });

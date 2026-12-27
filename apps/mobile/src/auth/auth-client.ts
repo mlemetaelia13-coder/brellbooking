@@ -72,6 +72,7 @@ function needsAuthentication(endpoint: string): boolean {
   return endpoint.startsWith("organizations/") ||
     endpoint.startsWith("business/") ||
     endpoint.startsWith("notifications/") ||
+    endpoint.startsWith("customer/") ||
     endpoint === "auth/me";
 }
 
