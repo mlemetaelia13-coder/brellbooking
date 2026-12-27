@@ -110,7 +110,22 @@ export class PesapalService {
     if (status.merchant_reference && status.merchant_reference !== payment.merchantReference) throw new ConflictException("Pesapal merchant reference does not match the payment record.");
     if (status.amount !== undefined && Math.abs(status.amount - Number(payment.amount)) > 0.01) throw new ConflictException("Pesapal payment amount does not match the expected amount.");
     if (status.currency && status.currency.trim() !== payment.currency.trim()) throw new ConflictException("Pesapal payment currency does not match the expected currency.");
-    if (payment.status === "COMPLETED") return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "COMPLETED", bookingReference: payment.booking.bookingReference };
+    if (payment.status === "COMPLETED") {
+      const paymentStatus = payment.booking.status === "NEEDS_MANUAL_RESOLUTION"
+        ? "MANUAL_REVIEW"
+        : payment.booking.status === "PENDING_APPROVAL"
+          ? "PENDING_APPROVAL"
+          : "COMPLETED";
+      return {
+        orderNotificationType: "IPNCHANGE",
+        orderTrackingId: trackingId,
+        orderMerchantReference: merchantReference,
+        status: 200,
+        paymentStatus,
+        bookingStatus: payment.booking.status,
+        bookingReference: payment.booking.bookingReference,
+      };
+    }
     if (status.status_code === 1) {
       const completion = await this.bookings.markPaymentCompleted(payment.bookingId, payment.id, status as Record<string, unknown>);
       const paymentStatus = completion?.needsManualResolution
