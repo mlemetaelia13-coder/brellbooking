@@ -66,9 +66,19 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
       ...toJsonObject(extraPayload),
     };
 
+    const customerMatchFields = [
+      ...(booking.customerEmail ? [{ email: booking.customerEmail.toLowerCase() }] : []),
+      ...(booking.customerPhone ? [{ phone: booking.customerPhone }] : []),
+    ];
+    const matchedCustomer = !booking.customerUserId && customerMatchFields.length
+      ? await this.prisma.user.findFirst({
+          where: { OR: customerMatchFields },
+          select: { id: true },
+        })
+      : null;
     const customer: Recipient = {
       type: "CUSTOMER",
-      userId: booking.customerUserId,
+      userId: booking.customerUserId || matchedCustomer?.id || null,
       email: booking.customerEmail,
       phone: booking.customerPhone,
     };
