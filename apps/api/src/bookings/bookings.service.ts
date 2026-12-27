@@ -211,7 +211,7 @@ export class BookingsService {
       const availability = await this.getAvailability(slug, { locationId: input.locationId, serviceItemId: input.serviceItemId, ...(candidateId ? { staffProfileId: candidateId } : {}), date, requestedSeats });
       if (availability.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) allowedCandidates.push(candidateId);
     }
-    if (!allowedCandidates.length) throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt);
+    if (!allowedCandidates.length) throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt, requestedSeats);
     const endAt = new Date(startAt.getTime() + service.durationMinutes * 60_000);
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, organization.policy?.bufferBeforeMinutes ?? 0) * 60_000);
     const blockEnd = new Date(endAt.getTime() + Math.max(service.bufferAfterMinutes, organization.policy?.bufferAfterMinutes ?? 15) * 60_000);
@@ -298,7 +298,7 @@ export class BookingsService {
       );
     } catch (error) {
       if (error instanceof ConflictException || isSerializationFailure(error)) {
-        throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt);
+        throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt, requestedSeats);
       }
       throw error;
     }
@@ -922,13 +922,13 @@ export class BookingsService {
     return { success: true };
   }
 
-  private async slotAlreadyTaken(slug: string, locationId: string, serviceItemId: string, staffProfileId: string | undefined, startDate: string, requestedStart: Date): Promise<ConflictException> {
+  private async slotAlreadyTaken(slug: string, locationId: string, serviceItemId: string, staffProfileId: string | undefined, startDate: string, requestedStart: Date, requestedSeats = 1): Promise<ConflictException> {
     const alternatives: Array<{ startAt: string; endAt: string }> = [];
     const base = new Date(startDate + "T00:00:00.000Z");
     for (let offset = 0; offset < 14 && alternatives.length < 3; offset += 1) {
       const date = new Date(base.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
       const availability = await this.getAvailability(slug, {
-        locationId, serviceItemId, ...(staffProfileId ? { staffProfileId } : {}), date,
+        locationId, serviceItemId, ...(staffProfileId ? { staffProfileId } : {}), date, requestedSeats,
       });
       for (const slot of availability.slots) {
         if (new Date(slot.startAt) <= requestedStart) continue;
