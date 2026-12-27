@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AccessTokenGuard } from "../auth/access-token.guard.js";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { AccessTokenPayload } from "../auth/auth.types.js";
@@ -8,6 +8,7 @@ import { TenantIsolationGuard } from "../organizations/tenant-isolation.guard.js
 import { PermissionsGuard } from "../organizations/permissions.guard.js";
 import { RequirePermissions } from "../organizations/require-permissions.decorator.js";
 import { BookingsService } from "./bookings.service.js";
+import { BookingReliabilityService } from "./booking-reliability.service.js";
 // These DTO classes must stay runtime imports so Nest ValidationPipe can read design:paramtypes.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AvailabilityQueryDto, BookingDeclineDto, BookingRescheduleDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto, PesapalInitiateDto } from "./booking.dto.js";
@@ -15,21 +16,31 @@ import { PesapalService } from "../payments/pesapal.service.js";
 
 @Controller("public/businesses")
 export class PublicBookingsController {
-  constructor(@Inject(BookingsService) private readonly bookings: BookingsService) {}
+  constructor(
+    @Inject(BookingsService) private readonly bookings: BookingsService,
+    @Inject(BookingReliabilityService) private readonly reliability: BookingReliabilityService,
+  ) {}
   @Get(":slug")
   business(@Param("slug") slug: string) { return this.bookings.getPublicBusiness(slug); }
   @Get(":slug/availability")
   availability(@Param("slug") slug: string, @Query() query: AvailabilityQueryDto) { return this.bookings.getAvailability(slug, query); }
   @Post(":slug/bookings/hold")
-  hold(@Param("slug") slug: string, @Body() body: HoldBookingDto) { return this.bookings.createHold(slug, body); }
+  hold(@Param("slug") slug: string, @Body() body: HoldBookingDto, @Headers("idempotency-key") key?: string) {
+    return this.reliability.executeIdempotent("public:" + slug + ":hold", key, body, () => this.bookings.createHold(slug, body));
+  }
   @Post(":slug/bookings/:id/checkout")
-  checkout(@Param("slug") slug: string, @Param("id") id: string, @Body() body: CheckoutBookingDto) { return this.bookings.checkout(slug, id, body); }
+  checkout(@Param("slug") slug: string, @Param("id") id: string, @Body() body: CheckoutBookingDto, @Headers("idempotency-key") key?: string) {
+    return this.reliability.executeIdempotent("public:" + slug + ":checkout:" + id, key, body, () => this.bookings.checkout(slug, id, body));
+  }
 }
 
 @Controller("business/bookings")
 @UseGuards(AccessTokenGuard, TenantIsolationGuard, PermissionsGuard)
 export class BusinessBookingsController {
-  constructor(@Inject(BookingsService) private readonly bookings: BookingsService) {}
+  constructor(
+    @Inject(BookingsService) private readonly bookings: BookingsService,
+    @Inject(BookingReliabilityService) private readonly reliability: BookingReliabilityService,
+  ) {}
   @Get()
   @RequirePermissions("BOOKINGS_READ")
   list(@CurrentTenant() tenant: TenantContext, @Query("status") status?: string, @Query("locationId") locationId?: string,
@@ -44,8 +55,14 @@ export class BusinessBookingsController {
   }
   @Patch(":id/confirm")
   @RequirePermissions("BOOKINGS_MANAGE")
-  confirm(@CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload, @Param("id") id: string) {
-    return this.bookings.confirmBooking(tenant, id, user.sub);
+  confirm(@CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload, @Param("id") id: string, @Headers("idempotency-key") key?: string) {
+    return this.reliability.executeIdempotent("business:" + tenant.id + ":confirm:" + id, key, { bookingId: id }, () => this.bookings.confirmBooking(tenant, id, user.sub));
+  }
+
+  @Post(":id/confirm")
+  @RequirePermissions("BOOKINGS_MANAGE")
+  confirmPost(@CurrentTenant() tenant: TenantContext, @CurrentUser() user: AccessTokenPayload, @Param("id") id: string, @Headers("idempotency-key") key?: string) {
+    return this.reliability.executeIdempotent("business:" + tenant.id + ":confirm:" + id, key, { bookingId: id }, () => this.bookings.confirmBooking(tenant, id, user.sub));
   }
   @Patch(":id/decline")
   @RequirePermissions("BOOKINGS_MANAGE")
