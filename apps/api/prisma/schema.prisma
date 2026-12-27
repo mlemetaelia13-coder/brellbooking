@@ -208,7 +208,6 @@ model Organization {
   resources ResourceItem[]
   breakPeriods BreakPeriod[]
   bookings Booking[]
-  customerReviews CustomerReview[]
   bookingAllocations BookingAllocation[]
   photos BusinessPhoto[]
   reviews CustomerReview[]
