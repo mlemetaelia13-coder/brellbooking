@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CalendarClock, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { authGet, authPatch, authPost } from "../lib/auth-api";
 import { BookingStateCard, BookingDetailDrawer, type BookingStateRecord } from "./booking-state-card";
 import { ThemeToggle } from "./theme-toggle";
