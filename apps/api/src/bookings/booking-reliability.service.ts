@@ -78,12 +78,14 @@ export class BookingReliabilityService implements OnModuleDestroy {
 
     try {
       const response = await operation();
+      // Persist the JSON-wire representation so a replay matches the original API payload.
+      const wireResponse = JSON.parse(JSON.stringify(response)) as Prisma.InputJsonValue;
       await this.prisma.bookingIdempotency.update({
         where: { id: record.id },
-        data: { status: "COMPLETED", response: response as Prisma.InputJsonValue },
+        data: { status: "COMPLETED", response: wireResponse },
       });
       if (redis) {
-        await redis.set(redisKey, JSON.stringify({ requestHash, response }), "EX", IDEMPOTENCY_TTL_SECONDS).catch(() => {
+        await redis.set(redisKey, JSON.stringify({ requestHash, response: wireResponse }), "EX", IDEMPOTENCY_TTL_SECONDS).catch(() => {
           this.logger.warn("Redis idempotency write failed; PostgreSQL retains the cached response.");
         });
       }
@@ -121,6 +123,10 @@ export class BookingReliabilityService implements OnModuleDestroy {
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
         if (!locked) {
+          for (const acquiredLock of acquired.reverse()) {
+            await redis.eval(RELEASE_LOCK_SCRIPT, 1, acquiredLock.key, acquiredLock.token).catch(() => undefined);
+          }
+          acquired.length = 0;
           throw new ConflictException({
             code: "SLOT_ALREADY_TAKEN",
             message: "This time slot is currently being reserved. Refresh availability and choose another time.",
