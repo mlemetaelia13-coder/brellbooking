@@ -121,6 +121,7 @@ model User {
   verificationTokens    VerificationToken[]
   sessions              Session[]
   bookings              Booking[] @relation("BookingCustomer")
+  customerReviews       CustomerReview[]
   ownedOrganizations    Organization[]        @relation("OrganizationOwner")
   memberships           OrganizationMember[]
   sentInvites           OrganizationInvite[]   @relation("InviteCreator")
@@ -207,6 +208,7 @@ model Organization {
   resources ResourceItem[]
   breakPeriods BreakPeriod[]
   bookings Booking[]
+  customerReviews CustomerReview[]
   bookingAllocations BookingAllocation[]
   photos BusinessPhoto[]
   reviews CustomerReview[]
@@ -528,6 +530,7 @@ model Booking {
   allocations   BookingAllocation[]
   paymentTransactions PaymentTransaction[]
   statusLogs    BookingStatusLog[]
+  customerReview CustomerReview?
   notificationLogs NotificationLog[]
 
   @@index([organizationId, startsAt, status])
@@ -684,8 +687,12 @@ model CustomerReview {
   body           String?       @db.VarChar(1200)
   isVerified     Boolean       @default(false) @map("is_verified")
   isPublished    Boolean       @default(false) @map("is_published")
+  bookingId      String?       @unique @map("booking_id") @db.Uuid
+  customerUserId String?       @map("customer_user_id") @db.Uuid
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  booking        Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  customerUser   User?         @relation(fields: [customerUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, isVerified, isPublished, createdAt])
   @@map("customer_reviews")
