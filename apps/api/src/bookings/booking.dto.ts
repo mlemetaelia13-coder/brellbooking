@@ -1,15 +1,18 @@
 import { IsDateString, IsEmail, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, Max, MinLength } from "class-validator";
+import { Type } from "class-transformer";
 
 export class AvailabilityQueryDto {
   @IsUUID() locationId!: string;
   @IsUUID() serviceItemId!: string;
   @IsOptional() @IsUUID() staffProfileId?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) requestedSeats?: number;
   @Matches(/^\d{4}-\d{2}-\d{2}$/) date!: string;
 }
 export class HoldBookingDto {
   @IsUUID() locationId!: string;
   @IsUUID() serviceItemId!: string;
   @IsOptional() @IsUUID() staffProfileId?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) requestedSeats?: number;
   @IsDateString() startAt!: string;
 }
 export class CheckoutBookingDto {

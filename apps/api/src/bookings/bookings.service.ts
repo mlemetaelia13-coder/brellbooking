@@ -9,6 +9,7 @@ import { NotificationQueuesService } from "../notifications/notification-queues.
 import { BookingReliabilityService } from "./booking-reliability.service.js";
 import { BookingStateMachineService } from "./booking-state-machine.service.js";
 import { generateAvailabilitySlots, localDateOf } from "../availability/slot-generator.js";
+import { canReserveSeats, reservedSeatsForWindow, type SeatAllocation } from "./resource-capacity.js";
 import type { AvailabilityQueryDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
 
 const ACTIVE_ALLOCATION_STATUSES = ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] as const;
@@ -73,6 +74,16 @@ export class BookingsService {
     if (!location) throw new NotFoundException("Branch is unavailable for public booking.");
     const service = organization.services.find((item) => item.id === query.serviceItemId && (!item.locationId || item.locationId === location.id));
     if (!service) throw new NotFoundException("Service is unavailable at this branch.");
+    const requestedSeats = query.requestedSeats ?? 1;
+    if (requestedSeats > 1 && !service.resourceType) throw new BadRequestException("This service does not support group-seat reservations.");
+    const resources = service.resourceType
+      ? await this.prisma.resourceItem.findMany({
+          where: { organizationId: organization.id, locationId: location.id, type: service.resourceType, isActive: true },
+          select: { id: true, capacity: true },
+          orderBy: { name: "asc" },
+        })
+      : [];
+    if (service.resourceType && !resources.length) return { date: query.date, timezone: location.timezone, slots: [] };
     if (query.staffProfileId && !organization.staffProfiles.some((item) => item.id === query.staffProfileId && (!item.locationId || item.locationId === location.id))) {
       throw new NotFoundException("Specialist is unavailable at this branch.");
     }
@@ -113,7 +124,7 @@ export class BookingsService {
     const busy = await this.prisma.bookingAllocation.findMany({
       where: {
         organizationId: organization.id, locationId: location.id,
-        ...(query.staffProfileId ? { staffProfileId: query.staffProfileId } : {}),
+        staffProfileId: query.staffProfileId ?? null,
         startsAt: { lt: dayTo }, endsAt: { gt: dayFrom },
         OR: [
           { status: { in: ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
@@ -124,17 +135,42 @@ export class BookingsService {
     });
 
     const policy = organization.policy;
+    const bufferBefore = Math.max(service.bufferBeforeMinutes, policy?.bufferBeforeMinutes ?? 0);
+    const bufferAfter = Math.max(service.bufferAfterMinutes, policy?.bufferAfterMinutes ?? 15);
     const slots = generateAvailabilitySlots({
       date: query.date, timezone, opensAt: working.opensAt, closesAt: working.closesAt,
       durationMinutes: service.durationMinutes,
-      bufferBeforeMinutes: Math.max(service.bufferBeforeMinutes, policy?.bufferBeforeMinutes ?? 0),
-      bufferAfterMinutes: Math.max(service.bufferAfterMinutes, policy?.bufferAfterMinutes ?? 15),
+      bufferBeforeMinutes: bufferBefore,
+      bufferAfterMinutes: bufferAfter,
       minLeadTimeMinutes: Math.max(service.minLeadTimeMinutes, policy?.minLeadTimeMinutes ?? 60),
       maxAdvanceDays: Math.min(service.maxAdvanceDays, policy?.maxAdvanceDays ?? 60),
       breaks: breaks.map((item) => ({ start: localTimeToUtc(query.date, item.startTime, timezone), end: localTimeToUtc(query.date, item.endTime, timezone) })),
       busy: busy.map((item) => ({ start: item.startsAt, end: item.endsAt })),
     });
-    return { date: query.date, timezone, slots: slots.filter((slot) => slot.available) };
+    let availableSlots = slots.filter((slot) => slot.available);
+    if (service.resourceType) {
+      const resourceAllocations = await this.prisma.bookingAllocation.findMany({
+        where: {
+          resourceId: { in: resources.map((resource) => resource.id) },
+          startsAt: { lt: dayTo }, endsAt: { gt: dayFrom },
+          OR: [
+            { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } },
+            { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+          ],
+        },
+        select: { resourceId: true, startsAt: true, endsAt: true, seatsReserved: true, status: true, expiresAt: true },
+      });
+      availableSlots = availableSlots.filter((slot) => {
+        const blockedStart = new Date(new Date(slot.startAt).getTime() - bufferBefore * 60_000);
+        const blockedEnd = new Date(new Date(slot.endAt).getTime() + bufferAfter * 60_000);
+        return resources.some((resource) => {
+          const use = resourceAllocations.filter((allocation) => allocation.resourceId === resource.id) as SeatAllocation[];
+          const reserved = reservedSeatsForWindow(use, blockedStart, blockedEnd);
+          return canReserveSeats(resource.capacity, reserved, requestedSeats);
+        });
+      });
+    }
+    return { date: query.date, timezone, slots: availableSlots };
   }
 
   async createHold(slug: string, input: HoldBookingDto) {
@@ -146,6 +182,18 @@ export class BookingsService {
     if (!location || !service) throw new NotFoundException("The selected branch or service is not available.");
     const startAt = new Date(input.startAt);
     if (Number.isNaN(startAt.getTime())) throw new BadRequestException("Choose a valid start time.");
+    const requestedSeats = input.requestedSeats ?? 1;
+    if (requestedSeats > 1 && !service.resourceType) throw new BadRequestException("This service does not support group-seat reservations.");
+    const resourceCandidates = service.resourceType
+      ? await this.prisma.resourceItem.findMany({
+          where: { organizationId: organization.id, locationId: input.locationId, type: service.resourceType, isActive: true },
+          select: { id: true, capacity: true },
+          orderBy: { name: "asc" },
+        })
+      : [];
+    if (service.resourceType && !resourceCandidates.length) {
+      throw new ConflictException({ code: "RESOURCE_CAPACITY_EXCEEDED", message: "No active resource is configured for this service at the selected branch." });
+    }
     const date = localDateOf(startAt, location.timezone);
     let candidateStaffIds: Array<string | null> = [];
     if (input.staffProfileId) {
@@ -159,7 +207,7 @@ export class BookingsService {
     }
     const allowedCandidates: Array<string | null> = [];
     for (const candidateId of candidateStaffIds) {
-      const availability = await this.getAvailability(slug, { locationId: input.locationId, serviceItemId: input.serviceItemId, ...(candidateId ? { staffProfileId: candidateId } : {}), date });
+      const availability = await this.getAvailability(slug, { locationId: input.locationId, serviceItemId: input.serviceItemId, ...(candidateId ? { staffProfileId: candidateId } : {}), date, requestedSeats });
       if (availability.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) allowedCandidates.push(candidateId);
     }
     if (!allowedCandidates.length) throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt);
@@ -172,37 +220,76 @@ export class BookingsService {
     let booking;
     try {
       booking = await this.reliability.withAvailabilityLocks(
-        allowedCandidates.map((candidateId) => organization.id + ":" + input.locationId + ":" + (candidateId || "unassigned") + ":" + date),
+        [
+          ...allowedCandidates.map((candidateId) => organization.id + ":" + input.locationId + ":staff:" + (candidateId || "unassigned") + ":" + date),
+          ...resourceCandidates.map((resource) => organization.id + ":" + input.locationId + ":resource:" + resource.id + ":" + date),
+        ],
         () => this.prisma.$transaction(async (tx) => {
           const lockKey = input.locationId + ":" + date;
           await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", organization.id, lockKey);
-          let staffId: string | null | undefined;
+          let chosen: { staffId: string | null; resourceId: string | null } | null = null;
           for (const candidateId of allowedCandidates) {
             if (candidateId) {
               await tx.$queryRawUnsafe('SELECT id FROM "staff_profiles" WHERE id = $1::uuid FOR UPDATE', candidateId);
             } else {
               await tx.$queryRawUnsafe('SELECT id FROM "business_locations" WHERE id = $1::uuid FOR UPDATE', input.locationId);
             }
-            const overlap = await tx.bookingAllocation.findFirst({
+            const staffOverlap = await tx.bookingAllocation.findFirst({
               where: {
                 organizationId: organization.id, locationId: input.locationId, staffProfileId: candidateId,
                 startsAt: { lt: blockEnd }, endsAt: { gt: blockStart },
                 OR: [
-                  { status: { in: ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+                  { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } },
                   { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
                 ],
               },
               select: { id: true },
             });
-            if (!overlap) { staffId = candidateId; break; }
+            if (staffOverlap) continue;
+
+            let chosenResourceId: string | null = null;
+            if (service.resourceType) {
+              for (const resource of resourceCandidates) {
+                await tx.$queryRawUnsafe('SELECT id FROM "resource_items" WHERE id = $1::uuid FOR UPDATE', resource.id);
+                const allocationTotals = await tx.bookingAllocation.aggregate({
+                  where: {
+                    resourceId: resource.id,
+                    startsAt: { lt: blockEnd },
+                    endsAt: { gt: blockStart },
+                    OR: [
+                      { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } },
+                      { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+                    ],
+                  },
+                  _sum: { seatsReserved: true },
+                });
+                const alreadyReserved = allocationTotals._sum.seatsReserved ?? 0;
+                if (canReserveSeats(resource.capacity, alreadyReserved, requestedSeats)) {
+                  chosenResourceId = resource.id;
+                  break;
+                }
+              }
+              if (!chosenResourceId) continue;
+            }
+            chosen = { staffId: candidateId, resourceId: chosenResourceId };
+            break;
           }
-          if (staffId === undefined) throw new ConflictException("All specialists are already booked for this time.");
+          if (!chosen) {
+            throw new ConflictException({
+              code: service.resourceType ? "RESOURCE_CAPACITY_EXCEEDED" : "SLOT_ALREADY_TAKEN",
+              message: service.resourceType ? "There are not enough seats or rooms available for this time." : "All specialists are already booked for this time.",
+            });
+          }
           return tx.booking.create({
             data: {
               organizationId: organization.id, locationId: input.locationId, serviceItemId: input.serviceItemId,
-              staffProfileId: staffId, bookingReference, startsAt: startAt, endsAt: endAt, status: "HELD",
-              holdExpiresAt, amount: service.price, currency: service.currency,
-              allocations: { create: { organizationId: organization.id, locationId: input.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "HELD", expiresAt: holdExpiresAt } },
+              staffProfileId: chosen.staffId, bookingReference, startsAt: startAt, endsAt: endAt, status: "HELD",
+              holdExpiresAt, amount: service.price, currency: service.currency, requestedSeats,
+              allocations: { create: {
+                organizationId: organization.id, locationId: input.locationId, staffProfileId: chosen.staffId,
+                resourceId: chosen.resourceId, seatsReserved: requestedSeats,
+                startsAt: blockStart, endsAt: blockEnd, status: "HELD", expiresAt: holdExpiresAt,
+              } },
               statusLogs: { create: { fromStatus: null, toStatus: "HELD", actorType: "CUSTOMER" } },
             },
           });

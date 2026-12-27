@@ -10,7 +10,14 @@ ALTER TABLE "bookings"
   ADD COLUMN "cancelled_at" TIMESTAMPTZ(6),
   ADD COLUMN "cancel_reason" VARCHAR(1200),
   ADD COLUMN "completed_at" TIMESTAMPTZ(6),
-  ADD COLUMN "refund_status" VARCHAR(40) NOT NULL DEFAULT 'NOT_APPLICABLE';
+  ADD COLUMN "refund_status" VARCHAR(40) NOT NULL DEFAULT 'NOT_APPLICABLE',
+  ADD COLUMN "requested_seats" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "bookings" ADD CONSTRAINT "bookings_requested_seats_check" CHECK ("requested_seats" > 0);
+
+ALTER TABLE "service_items" ADD COLUMN "resource_type" VARCHAR(40);
+ALTER TABLE "booking_allocations" ADD COLUMN "seats_reserved" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "booking_allocations" ADD CONSTRAINT "booking_allocations_seats_reserved_check" CHECK ("seats_reserved" > 0);
+CREATE INDEX "booking_allocations_resource_times_idx" ON "booking_allocations"("resource_id","starts_at","ends_at","status");
 
 CREATE TABLE "booking_idempotency" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
