@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma, type NotificationEventType } from "@prisma/client";
-import type { NotificationChannel, NotificationPreference, NotificationStatus } from "@prisma/client";
+import type { NotificationChannel, NotificationPreference } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationQueuesService } from "./notification-queues.service.js";
 
@@ -10,8 +10,6 @@ type Recipient = {
   email: string | null;
   phone: string | null;
 };
-
-type ChannelPreference = Pick<NotificationPreference, "emailEnabled" | "smsEnabled" | "whatsappEnabled" | "pushEnabled">;
 
 @Injectable()
 export class NotificationDispatcherService implements OnModuleInit, OnModuleDestroy {
@@ -194,7 +192,7 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
     payload: Prisma.InputJsonObject;
   }): Promise<void> {
     const idempotencyKey = [
-      "booking", input.bookingId, input.eventType, input.channel,
+      "booking", input.bookingId, input.eventType, input.recipient.type, input.channel,
       input.address.trim().toLowerCase(),
     ].join(":");
     const data = {

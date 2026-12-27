@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import Expo from "expo-server-sdk";
+import { Expo } from "expo-server-sdk";
 import type { NotificationLog } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import type { NotificationChannelAdapter, NotificationDeliveryResult } from "./channel.types.js";

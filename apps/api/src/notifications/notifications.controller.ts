@@ -3,7 +3,7 @@ import {
   Query, UseGuards,
 } from "@nestjs/common";
 import { DevicePlatform, NotificationChannel, NotificationStatus } from "@prisma/client";
-import Expo from "expo-server-sdk";
+import { Expo } from "expo-server-sdk";
 import { AccessTokenGuard } from "../auth/access-token.guard.js";
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import type { AccessTokenPayload } from "../auth/auth.types.js";
