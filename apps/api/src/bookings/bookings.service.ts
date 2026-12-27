@@ -448,11 +448,24 @@ export class BookingsService {
     const booking = await this.getTenantBooking(tenant, id);
     this.stateMachine.assertTransition(booking.status, "DECLINED");
     const result = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.booking.update({ where: { id }, data: { status: "DECLINED", holdExpiresAt: null } });
+      const changed = await tx.booking.updateMany({
+        where: { id, organizationId: tenant.id, status: booking.status },
+        data: { status: "DECLINED", holdExpiresAt: null },
+      });
+      if (changed.count !== 1) {
+        const current = await tx.booking.findUnique({ where: { id }, select: { status: true } });
+        if (!current) throw new NotFoundException("Booking was not found.");
+        this.stateMachine.assertTransition(current.status, "DECLINED");
+        throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed while it was being declined. Refresh and try again." });
+      }
+      const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
       await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
-      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "DECLINED", actorUserId: userId, actorType: "MERCHANT", reason } });
+      await tx.bookingStatusLog.create({
+        data: { bookingId: id, fromStatus: booking.status, toStatus: "DECLINED", actorUserId: userId, actorType: "MERCHANT", reason },
+      });
       return updated;
     }, { isolationLevel: "Serializable" });
+    await this.queues.cancelHoldExpiration(result.id).catch(() => undefined);
     await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, declined: true });
     return result;
@@ -463,40 +476,99 @@ export class BookingsService {
     const booking = await this.getTenantBooking(tenant, id);
     const startAt = new Date(startAtValue);
     if (Number.isNaN(startAt.getTime()) || startAt <= new Date()) throw new BadRequestException("Choose a future date and time.");
-    const [service, location, policy] = await Promise.all([
+    const [service, location, policy, organization] = await Promise.all([
       this.prisma.serviceItem.findUnique({ where: { id: booking.serviceItemId } }),
       this.prisma.businessLocation.findUnique({ where: { id: booking.locationId } }),
       this.prisma.businessPolicy.findUnique({ where: { organizationId: tenant.id } }),
+      this.prisma.organization.findUnique({ where: { id: tenant.id }, select: { slug: true } }),
     ]);
-    if (!service || !location) throw new NotFoundException("Booking service or branch was not found.");
+    if (!service || !location || !organization) throw new NotFoundException("Booking service or branch was not found.");
     if (policy && !policy.allowReschedule) throw new ForbiddenException("Rescheduling is disabled by business policy.");
     this.stateMachine.assertTransition(booking.status, "RESCHEDULED");
+
     const staffId = staffProfileId ?? booking.staffProfileId;
     const endAt = new Date(startAt.getTime() + service.durationMinutes * 60_000);
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, policy?.bufferBeforeMinutes ?? 0) * 60_000);
     const blockEnd = new Date(endAt.getTime() + Math.max(service.bufferAfterMinutes, policy?.bufferAfterMinutes ?? 15) * 60_000);
     const date = localDateOf(startAt, location.timezone);
-    const available = await this.getAvailability(booking.organizationId ? (await this.prisma.organization.findUnique({ where: { id: booking.organizationId }, select: { slug: true } }))!.slug : "", {
-      locationId: booking.locationId, serviceItemId: booking.serviceItemId, ...(staffId ? { staffProfileId: staffId } : {}), date,
+    const available = await this.getAvailability(organization.slug, {
+      locationId: booking.locationId,
+      serviceItemId: booking.serviceItemId,
+      ...(staffId ? { staffProfileId: staffId } : {}),
+      date,
     });
-    if (!available.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) throw new ConflictException("The new time is not available within business hours or breaks.");
-    const result = await this.prisma.$transaction(async (tx) => {
-      const lockKey = booking.locationId + ":" + date;
-      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", tenant.id, lockKey);
-      const overlap = await tx.bookingAllocation.findFirst({
-        where: { organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, bookingId: { not: id }, startsAt: { lt: blockEnd }, endsAt: { gt: blockStart }, OR: [ { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } }, { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } } ] },
-        select: { id: true },
-      });
-      if (overlap) throw new ConflictException("The new time is already allocated.");
-      const updated = await tx.booking.update({ where: { id }, data: { startsAt: startAt, endsAt: endAt, staffProfileId: staffId, status: "RESCHEDULED" } });
-      await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
-      await tx.bookingAllocation.create({ data: { bookingId: id, organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "RESCHEDULED" } });
-      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "RESCHEDULED", actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { rescheduledTo: startAt.toISOString() } } });
-      return updated;
-    });
+    if (!available.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) {
+      throw new ConflictException({ code: "SLOT_ALREADY_TAKEN", message: "The new time is not available within business hours or breaks.", alternatives: available.slots.slice(0, 3) });
+    }
+
+    let result;
+    try {
+      result = await this.reliability.withAvailabilityLocks(
+        [tenant.id + ":" + booking.locationId + ":" + (staffId || "unassigned") + ":" + date],
+        () => this.prisma.$transaction(async (tx) => {
+          const lockKey = booking.locationId + ":" + date;
+          await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", tenant.id, lockKey);
+          if (staffId) {
+            await tx.$queryRawUnsafe('SELECT id FROM "staff_profiles" WHERE id = $1::uuid FOR UPDATE', staffId);
+          } else {
+            await tx.$queryRawUnsafe('SELECT id FROM "business_locations" WHERE id = $1::uuid FOR UPDATE', booking.locationId);
+          }
+          const overlap = await tx.bookingAllocation.findFirst({
+            where: {
+              organizationId: tenant.id,
+              locationId: booking.locationId,
+              staffProfileId: staffId ?? null,
+              bookingId: { not: id },
+              startsAt: { lt: blockEnd },
+              endsAt: { gt: blockStart },
+              OR: [
+                { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } },
+                { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+              ],
+            },
+            select: { id: true },
+          });
+          if (overlap) {
+            throw new ConflictException({ code: "SLOT_ALREADY_TAKEN", message: "The new time is already allocated.", alternatives: available.slots.slice(0, 3) });
+          }
+          const changed = await tx.booking.updateMany({
+            where: { id, organizationId: tenant.id, status: booking.status },
+            data: { startsAt: startAt, endsAt: endAt, staffProfileId: staffId, status: "RESCHEDULED" },
+          });
+          if (changed.count !== 1) {
+            const current = await tx.booking.findUnique({ where: { id }, select: { status: true } });
+            if (!current) throw new NotFoundException("Booking was not found.");
+            this.stateMachine.assertTransition(current.status, "RESCHEDULED");
+            throw new ConflictException({ code: "BOOKING_STATE_CHANGED", message: "The booking changed while it was being rescheduled. Refresh and try again." });
+          }
+          const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
+          await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
+          await tx.bookingAllocation.create({
+            data: {
+              bookingId: id, organizationId: tenant.id, locationId: booking.locationId,
+              staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "RESCHEDULED",
+            },
+          });
+          await tx.bookingStatusLog.create({
+            data: {
+              bookingId: id, fromStatus: booking.status, toStatus: "RESCHEDULED",
+              actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null,
+              metadata: { rescheduledTo: startAt.toISOString() },
+            },
+          });
+          return updated;
+        }, { isolationLevel: "Serializable" }),
+      );
+    } catch (error) {
+      if (isSerializationFailure(error)) {
+        throw new ConflictException({ code: "SLOT_ALREADY_TAKEN", message: "The booking changed during rescheduling. Refresh availability and try again.", alternatives: available.slots.slice(0, 3) });
+      }
+      throw error;
+    }
+
     await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_RESCHEDULED", { startAt: startAt.toISOString(), reason });
-    if (result.status === "CONFIRMED" || result.status === "RESCHEDULED") await this.notifications.scheduleBookingReminders(result.id);
+    await this.notifications.scheduleBookingReminders(result.id);
     return result;
   }
 
