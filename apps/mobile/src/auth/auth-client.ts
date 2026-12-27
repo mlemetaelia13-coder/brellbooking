@@ -1,7 +1,9 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
-const API_BASE = (process.env.EXPO_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const API_BASE = (process.env.EXPO_PUBLIC_API_URL || "http://localhost:4000")
+  .replace(/\/+$/, "")
+  .replace(/\/api$/i, "");
 const REFRESH_TOKEN_KEY = "brellbook.refresh-token.v1";
 
 export type AuthResult = {
