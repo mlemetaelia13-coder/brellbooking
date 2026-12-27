@@ -117,6 +117,11 @@ export function WorkspaceView() {
           ) : null}
         </div>
 
+        {selected === "personal" ? (
+          <button type="button" onClick={() => router.push("/workspace/bookings")} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-ocean px-4 text-sm font-bold text-white">
+            <CircleUserRound size={16} /> View my bookings
+          </button>
+        ) : null}
         {active?.organization.type === "BUSINESS" ? (
           <button type="button" onClick={() => router.push("/workspace/business")} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-ocean px-4 text-sm font-bold text-white">
             <Building2 size={16} /> Manage business

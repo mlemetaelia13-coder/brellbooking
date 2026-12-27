@@ -18,7 +18,13 @@ export type BookingStateRecord = {
   currency?: string;
   customerName?: string | null;
   serviceItem?: { name: string; durationMinutes?: number };
-  location?: { name: string };
+  location?: { name: string; city?: string | null };
+  organization?: {
+    slug?: string;
+    businessProfile?: { displayName?: string | null };
+    policy?: { cancellationTerms?: string | null; cancellationWindowHours?: number; allowReschedule?: boolean } | null;
+  };
+  paymentTransactions?: Array<{ id: string; status: string; amount: string; currency: string; createdAt: string; merchantReference: string }>;
 };
 
 const styles: Record<string, string> = {
