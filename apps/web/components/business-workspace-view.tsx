@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowLeft, Building2, CalendarClock, Check, CircleDollarSign, Clock3, MapPin,
+  ArrowLeft, Bell, Building2, CalendarClock, Check, CircleDollarSign, Clock3, MapPin,
   Plus, RefreshCw, Save, Settings2, ShieldCheck, Users, Warehouse,
 } from "lucide-react";
 import { BrandMark } from "./brand-mark";
@@ -199,7 +199,7 @@ export function BusinessWorkspaceView() {
           <BrandMark />
           <span className="hidden rounded-full bg-brand-ocean/10 px-3 py-1 text-[10px] font-bold text-brand-ocean sm:inline">BUSINESS WORKSPACE</span>
         </div>
-        <div className="flex items-center gap-2"><Link href="/workspace/business/availability" className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-xs font-bold">Availability</Link><Link href="/workspace/business/bookings" className="inline-flex h-9 items-center gap-2 rounded-xl bg-brand-ocean px-3 text-xs font-bold text-white"><CalendarClock size={15}/>Bookings</Link><ThemeToggle /><button onClick={() => void load()} className="grid h-9 w-9 place-items-center rounded-xl border border-border" aria-label="Refresh"><RefreshCw size={15} /></button></div>
+        <div className="flex items-center gap-2"><Link href="/workspace/business/notifications" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-bold"><Bell size={14}/>Notifications</Link><Link href="/workspace/business/availability" className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-xs font-bold">Availability</Link><Link href="/workspace/business/bookings" className="inline-flex h-9 items-center gap-2 rounded-xl bg-brand-ocean px-3 text-xs font-bold text-white"><CalendarClock size={15}/>Bookings</Link><ThemeToggle /><button onClick={() => void load()} className="grid h-9 w-9 place-items-center rounded-xl border border-border" aria-label="Refresh"><RefreshCw size={15} /></button></div>
       </header>
 
       <section className="mx-auto max-w-7xl pt-8">

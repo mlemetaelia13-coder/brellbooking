@@ -104,7 +104,9 @@ export default function HomeScreen() {
               <Button onPress={() => setActiveTab("explore")} variant="primary">
                 Explore BrellBook
               </Button>
-            ) : null}
+            ) : (
+              <Link href="/notification-settings" style={styles.profileAction}>Notification preferences</Link>
+            )}
           </View>
         )}
       </ScrollView>
@@ -168,4 +170,5 @@ const styles = StyleSheet.create({
   categoryTitle: { fontSize: 13, fontFamily: "Manrope_700Bold" },
   categoryDetail: { fontSize: 11, lineHeight: 16, fontFamily: "Manrope_400Regular" },
   emptyState: { marginTop: 90, padding: 23, borderRadius: 18, borderWidth: 1, gap: 12 },
+  profileAction: { alignSelf: "flex-start", color: "#0D9488", fontSize: 12, fontFamily: "Manrope_700Bold", paddingVertical: 12 },
 });

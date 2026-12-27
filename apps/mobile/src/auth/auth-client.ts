@@ -66,20 +66,50 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return body;
 }
 
+function needsAuthentication(endpoint: string): boolean {
+  return endpoint.startsWith("organizations/") ||
+    endpoint.startsWith("business/") ||
+    endpoint.startsWith("notifications/") ||
+    endpoint === "auth/me";
+}
+
+async function ensureAccessToken(): Promise<void> {
+  if (Platform.OS !== "web" && !accessToken) await refreshSession();
+}
+
 export async function authPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const endpoint = path.replace(/^\//, "");
-  const requiresAuth = endpoint.startsWith("organizations/") || endpoint.startsWith("business/") || endpoint === "auth/me";
+  const requiresAuth = needsAuthentication(endpoint);
+  if (requiresAuth) await ensureAccessToken();
 
-  if (requiresAuth && Platform.OS !== "web" && !accessToken) {
-    await refreshSession();
-  }
-
-  const send = () => fetch(`${API_BASE}/api/${endpoint}`, {
+  const send = () => fetch(\`\${API_BASE}/api/\${endpoint}\`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(requiresAuth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(requiresAuth && accessToken ? { Authorization: \`Bearer \${accessToken}\` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+  let response = await send();
+  if (requiresAuth && Platform.OS !== "web" && response.status === 401 && await refreshSession()) {
+    response = await send();
+  }
+  return parseResponse<T>(response);
+}
+
+export async function authPatch<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const endpoint = path.replace(/^\//, "");
+  const requiresAuth = needsAuthentication(endpoint);
+  if (requiresAuth) await ensureAccessToken();
+
+  const send = () => fetch(\`\${API_BASE}/api/\${endpoint}\`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(requiresAuth && accessToken ? { Authorization: \`Bearer \${accessToken}\` } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -95,7 +125,7 @@ async function refreshSession(): Promise<boolean> {
   const refreshToken = await readRefreshToken();
   if (!refreshToken) return false;
   try {
-    const response = await fetch(`${API_BASE}/api/auth/refresh`, {
+    const response = await fetch(\`\${API_BASE}/api/auth/refresh\`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken, platform: "mobile" }),
@@ -115,15 +145,18 @@ async function refreshSession(): Promise<boolean> {
 }
 
 export async function authGet<T>(path: string): Promise<T> {
+  const endpoint = path.replace(/^\//, "");
+  const requiresAuth = needsAuthentication(endpoint);
+  if (requiresAuth) await ensureAccessToken();
+
   const send = (token: string | null) =>
-    fetch(`${API_BASE}/api/${path.replace(/^\//, "")}`, {
+    fetch(\`\${API_BASE}/api/\${endpoint}\`, {
       credentials: "include",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: requiresAuth && token ? { Authorization: \`Bearer \${token}\` } : {},
     });
 
-  if (Platform.OS !== "web" && !accessToken) await refreshSession();
   let response = await send(accessToken);
-  if (response.status === 401 && Platform.OS !== "web" && await refreshSession()) {
+  if (requiresAuth && response.status === 401 && Platform.OS !== "web" && await refreshSession()) {
     response = await send(accessToken);
   }
   return parseResponse<T>(response);

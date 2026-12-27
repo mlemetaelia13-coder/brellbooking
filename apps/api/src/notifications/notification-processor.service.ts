@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Worker, type Job } from "bullmq";
 import type { NotificationLog } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -21,6 +22,7 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly queues: NotificationQueuesService,
+    private readonly config: ConfigService,
     private readonly dispatcher: NotificationDispatcherService,
     private readonly email: EmailChannelAdapter,
     private readonly sms: SmsChannelAdapter,
@@ -29,6 +31,10 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (!this.config.get<boolean>("NOTIFICATION_WORKER_ENABLED")) {
+      this.logger.log("Notification worker is disabled in this process; set NOTIFICATION_WORKER_ENABLED=true on the dedicated worker runtime.");
+      return;
+    }
     const dispatchConnection = this.queues.createWorkerConnection();
     const reminderConnection = this.queues.createWorkerConnection();
     if (!dispatchConnection || !reminderConnection) {
