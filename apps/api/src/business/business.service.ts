@@ -140,7 +140,7 @@ export class BusinessService {
   }
 
   async createService(tenant: TenantContext, actor: Actor, input: {
-    name: string; description?: string; category?: string; durationMinutes: number;
+    name: string; description?: string; category?: string; resourceType?: string; durationMinutes: number;
     bufferMinutes?: number; bufferBeforeMinutes?: number; bufferAfterMinutes?: number;
     minLeadTimeMinutes?: number; maxAdvanceDays?: number; usdPrice?: string;
     price: string; currency: string; locationId?: string;

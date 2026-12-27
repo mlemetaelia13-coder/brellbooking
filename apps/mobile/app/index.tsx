@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, useRouter } from "expo-router";
-import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Link } from "expo-router";
+import { Alert, Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { getMobileTheme } from "@brellbook/tokens/mobile";
 import { Button } from "@brellbook/ui";
@@ -31,7 +31,6 @@ type CustomerBooking = MobileBookingState & {
 };
 
 export default function HomeScreen() {
-  const router = useRouter();
   const { theme } = useAppTheme();
   const colors = getMobileTheme(theme).colors;
   const [activeTab, setActiveTab] = useState<NavigationTab>("explore");

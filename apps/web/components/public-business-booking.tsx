@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Check, Clock3, ShieldCheck, Star, Users } from "lucide-react";
 
 type Location = { id: string; name: string; slug: string; addressLine1?: string | null; city?: string | null; currency: string; timezone: string };
-type Service = { id: string; name: string; category?: string | null; description?: string | null; durationMinutes: number; bufferAfterMinutes: number; price: string; usdPrice?: string | null; currency: string; locationId?: string | null };
+type Service = { id: string; name: string; category?: string | null; description?: string | null; resourceType?: string | null; durationMinutes: number; bufferAfterMinutes: number; price: string; usdPrice?: string | null; currency: string; locationId?: string | null };
 type Staff = { id: string; name: string; title?: string | null; bio?: string | null; avatarUrl?: string | null; locationId?: string | null };
 type Review = { id: string; customerName: string; rating: number; body?: string | null; createdAt: string };
 export type Business = {
@@ -64,6 +64,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
   }, [business.services]);
   const [locationId, setLocationId] = useState(business.locations[0]?.id || "");
   const [staffId, setStaffId] = useState("any");
+  const [requestedSeats, setRequestedSeats] = useState(1);
   const [date, setDate] = useState(localDate());
   const [slots, setSlots] = useState<Slot[]>([]);
   const [slotLoading, setSlotLoading] = useState(false);
@@ -89,14 +90,14 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
     let cancelled = false;
     setSlotLoading(true);
     setError("");
-    const params = new URLSearchParams({ locationId, serviceItemId: serviceId, date });
+    const params = new URLSearchParams({ locationId, serviceItemId: serviceId, date, requestedSeats: String(requestedSeats) });
     if (staffId !== "any") params.set("staffProfileId", staffId);
     request<{ slots: Slot[] }>("/api/public/businesses/" + encodeURIComponent(business.slug) + "/availability?" + params.toString())
       .then((data) => { if (!cancelled) { setSlots(data.slots); setSelectedSlot(""); setConflictRecovery(false); } })
       .catch((cause) => { if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load available times."); })
       .finally(() => { if (!cancelled) setSlotLoading(false); });
     return () => { cancelled = true; };
-  }, [business.slug, date, locationId, serviceId, staffId, step]);
+  }, [business.slug, date, locationId, requestedSeats, serviceId, staffId, step]);
 
   useEffect(() => {
     if (!hold) return;
@@ -126,7 +127,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
       const next = await request<Hold>("/api/public/businesses/" + encodeURIComponent(business.slug) + "/bookings/hold", {
         method: "POST",
         headers: { "Idempotency-Key": holdIdempotencyKey.current },
-        body: JSON.stringify({ locationId, serviceItemId: service.id, ...(staffId !== "any" ? { staffProfileId: staffId } : {}), startAt: selectedSlot }),
+        body: JSON.stringify({ locationId, serviceItemId: service.id, ...(staffId !== "any" ? { staffProfileId: staffId } : {}), requestedSeats, startAt: selectedSlot }),
       });
       holdIdempotencyKey.current = null;
       setConflictRecovery(false);
@@ -225,6 +226,10 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
                 ))}
               </div>
               <label className="mt-5 block text-xs font-bold">Branch location<select value={locationId} onChange={(event) => setLocationId(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-border bg-canvas px-3 text-sm font-medium">{business.locations.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.city || "Tanzania"}</option>)}</select></label>
+              {service?.resourceType ? <label className="mt-5 block text-xs font-bold">Number of seats
+                <input type="number" min={1} max={100} value={requestedSeats} onChange={(event) => setRequestedSeats(Math.max(1, Math.min(100, Number(event.target.value) || 1)))} className="mt-2 h-12 w-full rounded-xl border border-border bg-canvas px-3 text-sm font-semibold"/>
+                <span className="mt-1 block text-[11px] font-normal text-text-secondary">Group capacity is checked against the selected resource when you reserve.</span>
+              </label> : null}
               <button onClick={() => setStep(2)} disabled={!serviceId || !locationId} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">Continue <ArrowRight size={16}/></button>
             </> : null}
             {step === 2 ? <>

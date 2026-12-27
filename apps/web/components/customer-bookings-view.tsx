@@ -151,7 +151,8 @@ export default function CustomerBookingsView() {
               onOpen={() => setSelected(booking)}
               actions={{
                 ...(booking.status === "PENDING_PAYMENT" ? { onCompletePayment: () => void completePayment(booking) } : {}),
-                ...(["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"].includes(booking.status) ? { onCancelBooking: () => void cancelBooking(booking) } : {}),
+                ...(["HELD", "PENDING_PAYMENT"].includes(booking.status) ? { onCancelHold: () => void cancelBooking(booking) } : {}),
+                ...(["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"].includes(booking.status) ? { onCancelBooking: () => void cancelBooking(booking) } : {}),
                 ...(["CONFIRMED", "RESCHEDULED"].includes(booking.status) && booking.organization?.policy?.allowReschedule !== false ? { onReschedule: () => { setRescheduling(booking); setNewStart(""); } } : {}),
                 ...(["CANCELLED", "DECLINED", "EXPIRED"].includes(booking.status) && booking.organization?.slug ? { onBookAgain: () => router.push("/" + booking.organization!.slug) } : {}),
                 ...(booking.status === "COMPLETED" ? { onDownloadReceipt: () => downloadReceipt(booking) } : {}),

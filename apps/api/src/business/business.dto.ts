@@ -39,6 +39,7 @@ export class CreateServiceDto {
   @IsString() @MinLength(2) @MaxLength(160) name!: string;
   @IsOptional() @IsString() @MaxLength(1200) description?: string;
   @IsOptional() @IsString() @MaxLength(80) category?: string;
+  @IsOptional() @IsString() @MaxLength(40) resourceType?: string;
   @IsInt() @Min(5) @Max(1440) durationMinutes!: number;
   @IsOptional() @IsInt() @Min(0) @Max(240) bufferMinutes?: number;
   @IsOptional() @IsInt() @Min(0) @Max(240) bufferBeforeMinutes?: number;
