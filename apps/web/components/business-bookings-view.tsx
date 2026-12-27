@@ -36,7 +36,8 @@ export default function BusinessBookingsPage() {
     setLoading(true); setError("");
     try {
       const path = "business/bookings" + (status === "ALL" ? "" : "?status=" + encodeURIComponent(status));
-      setRows(await authGet<Booking[]>(path));
+      const data = await authGet<unknown>(path);
+      setRows(Array.isArray(data) ? data as Booking[] : []);
     } catch(cause) { setError(cause instanceof Error ? cause.message : "Unable to load bookings."); }
     finally { setLoading(false); }
   },[status]);

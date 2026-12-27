@@ -14,7 +14,22 @@ export default async function PublicBusinessPage({ params }: { params: Promise<{
     const response = await fetch(base + "/api/public/businesses/" + encodeURIComponent(slug), { cache: "no-store" });
     if (response.status === 404) notFound();
     if (!response.ok) throw new Error("Unable to load public business profile.");
-    business = await response.json() as Business;
+    const payload = await response.json() as Partial<Business>;
+    business = {
+      slug: payload.slug || slug,
+      name: payload.name || slug,
+      profile: payload.profile || {
+        description: null, category: null, logoUrl: null, coverImageUrl: null,
+        isVerified: false, timezone: "Africa/Dar_es_Salaam", defaultCurrency: "TZS",
+      },
+      locations: Array.isArray(payload.locations) ? payload.locations : [],
+      services: Array.isArray(payload.services) ? payload.services : [],
+      staff: Array.isArray(payload.staff) ? payload.staff : [],
+      photos: Array.isArray(payload.photos) ? payload.photos : [],
+      policy: payload.policy || null,
+      rating: payload.rating || { average: null, count: 0 },
+      reviews: Array.isArray(payload.reviews) ? payload.reviews : [],
+    };
   } catch {
     notFound();
   }

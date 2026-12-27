@@ -81,10 +81,10 @@ export function BusinessWorkspaceView() {
     if (requests[0].status === "fulfilled" && requests[0].value) {
       setProfile({ ...emptyProfile, ...requests[0].value });
     }
-    if (requests[1].status === "fulfilled") setLocations(requests[1].value);
-    if (requests[2].status === "fulfilled") setServices(requests[2].value);
-    if (requests[3].status === "fulfilled") setStaff(requests[3].value);
-    if (requests[4].status === "fulfilled") setResources(requests[4].value);
+    if (requests[1].status === "fulfilled") setLocations(Array.isArray(requests[1].value) ? requests[1].value : []);
+    if (requests[2].status === "fulfilled") setServices(Array.isArray(requests[2].value) ? requests[2].value : []);
+    if (requests[3].status === "fulfilled") setStaff(Array.isArray(requests[3].value) ? requests[3].value : []);
+    if (requests[4].status === "fulfilled") setResources(Array.isArray(requests[4].value) ? requests[4].value : []);
     if (requests[5].status === "fulfilled" && requests[5].value) setPolicy({ ...defaultPolicy, ...requests[5].value });
     setLoading(false);
   }
@@ -160,7 +160,7 @@ export function BusinessWorkspaceView() {
     setError("");
     try {
       const rows = await authGet<Hour[]>("business/working-hours/" + locationId);
-      if (rows.length === 7) setHours(rows);
+      if (Array.isArray(rows) && rows.length === 7) setHours(rows);
       else setHours(days.map((_, index) => ({
         dayOfWeek: (index + 1) % 7, opensAt: "09:00", closesAt: "17:00", isClosed: index === 6,
       })));
