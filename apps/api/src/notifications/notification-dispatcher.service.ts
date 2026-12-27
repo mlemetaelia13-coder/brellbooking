@@ -67,16 +67,30 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
       ...toJsonObject(extraPayload),
     };
 
-    const customerMatchFields = [
-      ...(booking.customerEmail ? [{ email: booking.customerEmail.toLowerCase() }] : []),
-      ...(booking.customerPhone ? [{ phone: booking.customerPhone }] : []),
-    ];
-    const matchedCustomer = !booking.customerUserId && customerMatchFields.length
-      ? await this.prisma.user.findFirst({
-          where: { OR: customerMatchFields },
+    let matchedCustomer: { id: string } | null = null;
+    if (!booking.customerUserId) {
+      // When both contacts exist, require them to identify the same account.
+      // This avoids attaching push tokens/preferences from two different users.
+      if (booking.customerEmail && booking.customerPhone) {
+        matchedCustomer = await this.prisma.user.findFirst({
+          where: {
+            email: booking.customerEmail.toLowerCase(),
+            phone: booking.customerPhone,
+          },
           select: { id: true },
-        })
-      : null;
+        });
+      } else if (booking.customerEmail) {
+        matchedCustomer = await this.prisma.user.findUnique({
+          where: { email: booking.customerEmail.toLowerCase() },
+          select: { id: true },
+        });
+      } else if (booking.customerPhone) {
+        matchedCustomer = await this.prisma.user.findFirst({
+          where: { phone: booking.customerPhone },
+          select: { id: true },
+        });
+      }
+    }
     const customer: Recipient = {
       type: "CUSTOMER",
       userId: booking.customerUserId || matchedCustomer?.id || null,

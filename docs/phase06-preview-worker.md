@@ -42,11 +42,11 @@ Provider credentials must belong to the BrellBook account and must not be commit
 1. Confirm the worker logs report both BullMQ workers started and that Redis has no connection errors.
 2. Create a test booking on Preview and verify notification_logs moves from PENDING to QUEUED, then to DELIVERED (or a transparent PREVIEW_MOCK result if that channel has no provider credentials).
 3. Simulate a provider failure and confirm attempts, backoff, lastError, and the final FAILED state.
-4. Confirm a booking reschedule/cancellation removes the matching scheduled reminder jobs.
+4. Confirm a booking reschedule replaces both deterministic reminder jobs and a cancellation removes them.
 5. Keep this worker on Preview until the full reliability tests pass. Do not connect it to the Production Neon branch or Production environment.
 
 ## CI
 
-GitHub Actions provides isolated PostgreSQL and Redis services for the automated checks. The API E2E workflow runs Prisma migrations, generates the client, compiles the API, and then executes the Jest notification reliability suite. The repository command is:
+GitHub Actions provides isolated PostgreSQL and Redis services for the automated checks. The API E2E workflow runs Prisma migrations, generates the client, compiles the API, and then executes the Jest notification reliability suite. Dispatch retries use a fivefold backoff: with three total attempts the two retry waits are 5 seconds and 25 seconds (125 seconds is the next theoretical interval if a fourth attempt is configured). The repository command is:
 
     pnpm --filter @brellbook/api test:e2e

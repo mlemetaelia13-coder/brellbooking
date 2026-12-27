@@ -14,14 +14,18 @@ export class EmailChannelAdapter implements NotificationChannelAdapter {
     const reference = bookingReference(log);
     const business = String(payload.businessName || "BrellBook");
     const service = String(payload.serviceName || "Booking");
-    const amount = payload.amount === undefined ? "" : String(payload.currency || "") + " " + String(payload.amount);
+    const paidAmount = payload.paidAmount ?? payload.amount;
+    const paidCurrency = payload.paidCurrency ?? payload.currency;
+    const amount = paidAmount === undefined ? "" : String(paidCurrency || "") + " " + String(paidAmount);
     const confirmationCode = payload.confirmationCode ? String(payload.confirmationCode) : "";
     const paymentMethod = payload.paymentMethod ? String(payload.paymentMethod) : "";
+    const merchantReference = payload.merchantReference ? String(payload.merchantReference) : "";
     const subject = reference + " · " + eventLabel(log);
     const receiptLines = [
       amount ? "Amount: " + amount : "",
       confirmationCode ? "Receipt: " + confirmationCode : "",
       paymentMethod ? "Payment method: " + paymentMethod : "",
+      merchantReference ? "Merchant reference: " + merchantReference : "",
     ].filter(Boolean);
     const text = [
       "BrellBook — " + business,
@@ -36,6 +40,7 @@ export class EmailChannelAdapter implements NotificationChannelAdapter {
       amount ? '<p style="margin:14px 0 4px;font-size:13px;color:#64748b">Amount</p><strong>' + escapeHtml(amount) + "</strong>" : "",
       confirmationCode ? '<p style="margin:14px 0 4px;font-size:13px;color:#64748b">Payment receipt</p><strong>' + escapeHtml(confirmationCode) + "</strong>" : "",
       paymentMethod ? '<p style="margin:14px 0 4px;font-size:13px;color:#64748b">Payment method</p><strong>' + escapeHtml(paymentMethod) + "</strong>" : "",
+      merchantReference ? '<p style="margin:14px 0 4px;font-size:13px;color:#64748b">Merchant reference</p><strong>' + escapeHtml(merchantReference) + "</strong>" : "",
     ].join("");
 
     const html = [
