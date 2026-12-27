@@ -165,7 +165,7 @@ export class BookingsService {
 
     const booking = await this.prisma.$transaction(async (tx) => {
       const lockKey = input.locationId + ":" + date;
-      await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", organization.id, lockKey);
+      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", organization.id, lockKey);
       let staffId: string | null | undefined;
       for (const candidateId of allowedCandidates) {
         const overlap = await tx.bookingAllocation.findFirst({
@@ -332,7 +332,7 @@ export class BookingsService {
     if (!available.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) throw new ConflictException("The new time is not available within business hours or breaks.");
     const result = await this.prisma.$transaction(async (tx) => {
       const lockKey = booking.locationId + ":" + date;
-      await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", tenant.id, lockKey);
+      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", tenant.id, lockKey);
       const overlap = await tx.bookingAllocation.findFirst({
         where: { organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, bookingId: { not: id }, startsAt: { lt: blockEnd }, endsAt: { gt: blockStart }, OR: [ { status: { in: [...ACTIVE_ALLOCATION_STATUSES] } }, { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } } ] },
         select: { id: true },
