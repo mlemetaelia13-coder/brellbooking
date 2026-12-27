@@ -353,14 +353,14 @@ export function BusinessWorkspaceView() {
               <button disabled={saving || locationFilter === "all"} className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-ocean px-4 text-sm font-bold text-white disabled:opacity-40"><CalendarClock size={15} /> Save opening hours</button>
             </form> : null}
 
-            {tab === "policies" ? <form onSubmit={(event) => { event.preventDefault(); void submit<Policy>("business/policy", { cancellationWindowHours: Number(policy.cancellationWindowHours), minimumAdvanceHours: Number(policy.minimumAdvanceHours), maximumAdvanceDays: Number(policy.maximumAdvanceDays), allowReschedule: Boolean(policy.allowReschedule), requireApproval: Boolean(policy.requireApproval), depositRequired: Boolean(policy.depositRequired), depositPercentage: Number(policy.depositPercentage), cancellationTerms: policy.cancellationTerms ?? "" }, "Booking policies saved.", setPolicy); }} className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-surface p-5 sm:grid-cols-2">
+            {tab === "policies" ? <form onSubmit={(event) => { event.preventDefault(); if (policy.depositRequired && (!Number.isInteger(policy.depositPercentage) || policy.depositPercentage < 1 || policy.depositPercentage > 100)) { setNotice(""); setError("Set the deposit percentage between 1 and 100 before enabling deposits."); return; } void submit<Policy>("business/policy", { cancellationWindowHours: Number(policy.cancellationWindowHours), minimumAdvanceHours: Number(policy.minimumAdvanceHours), maximumAdvanceDays: Number(policy.maximumAdvanceDays), allowReschedule: Boolean(policy.allowReschedule), requireApproval: Boolean(policy.requireApproval), depositRequired: Boolean(policy.depositRequired), depositPercentage: Number(policy.depositPercentage), cancellationTerms: policy.cancellationTerms ?? "" }, "Booking policies saved.", setPolicy); }} className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-surface p-5 sm:grid-cols-2">
               <h2 className="text-base font-extrabold sm:col-span-2">Booking and cancellation rules</h2>
               {([
                 ["cancellationWindowHours", "Cancellation notice (hours)"],
                 ["minimumAdvanceHours", "Minimum advance (hours)"],
                 ["maximumAdvanceDays", "Maximum advance booking (days)"],
                 ["depositPercentage", "Deposit percentage"],
-              ] as const).map(([key, label]) => <label key={key} className="space-y-1 text-xs font-bold">{label}<input type="number" value={policy[key]} min={0} onChange={(event) => setPolicy((item) => ({ ...item, [key]: Number(event.target.value) }))} className="h-10 w-full rounded-lg border border-border bg-canvas px-3 text-sm font-normal" /></label>)}
+              ] as const).map(([key, label]) => <label key={key} className="space-y-1 text-xs font-bold">{label}<input type="number" value={policy[key]} min={0} max={key === "depositPercentage" ? 100 : undefined} step={1} onChange={(event) => setPolicy((item) => ({ ...item, [key]: Number(event.target.value) }))} className="h-10 w-full rounded-lg border border-border bg-canvas px-3 text-sm font-normal" /></label>)}
               {([
                 ["allowReschedule", "Allow rescheduling"],
                 ["requireApproval", "Require booking approval"],

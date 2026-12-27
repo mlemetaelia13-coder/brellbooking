@@ -100,6 +100,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
   }, [hold]);
 
   const selectedPerson = staff.find((person) => person.id === staffId);
+  const depositIsDue = Boolean(business.policy?.depositRequired && business.policy.depositPercentage > 0);
   const chosenSlot = slots.find((slot) => slot.startAt === selectedSlot);
 
   async function reserveSlot() {
@@ -208,8 +209,8 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
                 <label className="text-xs font-bold">Phone number<input required type="tel" autoComplete="tel" placeholder="+255…" value={customer.customerPhone} onChange={(event)=>setCustomer({...customer,customerPhone:event.target.value})} className="mt-1 h-11 w-full rounded-xl border border-border bg-canvas px-3 text-sm font-normal"/></label>
                 <label className="text-xs font-bold">Notes (optional)<textarea rows={2} value={customer.notes} onChange={(event)=>setCustomer({...customer,notes:event.target.value})} className="mt-1 w-full rounded-xl border border-border bg-canvas p-3 text-sm font-normal"/></label>
                 {business.policy?.cancellationTerms ? <p className="rounded-xl bg-surface-secondary p-3 text-xs leading-5 text-text-secondary">{business.policy.cancellationTerms}</p> : null}
-                {business.policy?.depositRequired ? <p className="text-xs text-text-secondary">Deposit required: {business.policy.depositPercentage}% payable securely through Pesapal.</p> : null}
-                <button disabled={busy || secondsLeft===0} className="min-h-12 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Submitting…" : business.policy?.depositRequired ? "Continue to Pesapal checkout" : "Confirm booking"}</button>
+                {depositIsDue ? <p className="text-xs text-text-secondary">Deposit required: {business.policy?.depositPercentage}% payable securely through Pesapal.</p> : null}
+                <button disabled={busy || secondsLeft===0} className="min-h-12 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Submitting…" : depositIsDue ? "Continue to Pesapal checkout" : "Confirm booking"}</button>
               </form>
             </> : null}
           </div>
