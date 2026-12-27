@@ -2,6 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { TenantContext } from "../organizations/organization.types.js";
 import { NotificationOutboxService } from "../notifications/notification-outbox.service.js";
@@ -526,10 +527,53 @@ export class BookingsService {
           select: { id: true, status: true, amount: true, currency: true, createdAt: true, merchantReference: true },
           orderBy: { createdAt: "desc" },
         },
+        customerReview: { select: { id: true, rating: true, body: true, isVerified: true, createdAt: true } },
       },
       orderBy: [{ startsAt: "desc" }, { createdAt: "desc" }],
       take: 100,
     });
+  }
+
+  async createVerifiedCustomerReview(user: { sub: string; email: string }, bookingId: string, input: BookingReviewDto) {
+    const ownership = { OR: [{ customerUserId: user.sub }, { customerEmail: user.email.toLowerCase() }] };
+    const booking = await this.prisma.booking.findFirst({
+      where: { id: bookingId, ...ownership },
+      select: {
+        id: true, organizationId: true, customerUserId: true, customerName: true,
+        status: true, organization: { select: { type: true } },
+      },
+    });
+    if (!booking || booking.organization.type !== "BUSINESS") {
+      throw new NotFoundException("Booking was not found in your customer account.");
+    }
+    if (booking.status !== "COMPLETED") {
+      throw new ConflictException({
+        code: "REVIEW_REQUIRES_COMPLETED_BOOKING",
+        message: "A verified review can only be submitted after the booking is completed.",
+      });
+    }
+    try {
+      return await this.prisma.customerReview.create({
+        data: {
+          organizationId: booking.organizationId,
+          bookingId: booking.id,
+          customerUserId: user.sub,
+          customerName: booking.customerName || user.email,
+          rating: input.rating,
+          body: input.body?.trim() || null,
+          isVerified: true,
+          isPublished: true,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException({
+          code: "BOOKING_ALREADY_REVIEWED",
+          message: "A verified review has already been submitted for this booking.",
+        });
+      }
+      throw error;
+    }
   }
 
   async cancelCustomerBooking(user: { sub: string; email: string }, id: string, reason?: string) {
