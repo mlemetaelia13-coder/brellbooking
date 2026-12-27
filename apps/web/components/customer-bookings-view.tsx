@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw, Star } from "lucide-react";
 import { authGet, authPatch, authPost } from "../lib/auth-api";
 import { BookingStateCard, BookingDetailDrawer, type BookingStateRecord } from "./booking-state-card";
 import { ThemeToggle } from "./theme-toggle";
@@ -15,6 +15,7 @@ type CustomerBooking = BookingStateRecord & {
     policy?: { cancellationTerms?: string | null; cancellationWindowHours?: number; allowReschedule?: boolean } | null;
   };
   paymentTransactions?: Array<{ id: string; status: string; amount: string; currency: string; createdAt: string; merchantReference: string }>;
+  customerReview?: { id: string; rating: number; body?: string | null; isVerified: boolean; createdAt: string } | null;
 };
 
 function receiptText(booking: CustomerBooking): string {
@@ -41,6 +42,9 @@ export default function CustomerBookingsView() {
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<CustomerBooking | null>(null);
   const [rescheduling, setRescheduling] = useState<CustomerBooking | null>(null);
+  const [reviewing, setReviewing] = useState<CustomerBooking | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewBody, setReviewBody] = useState("");
   const [newStart, setNewStart] = useState("");
   const [busyId, setBusyId] = useState("");
 
@@ -111,6 +115,25 @@ export default function CustomerBookingsView() {
     }
   }
 
+  async function submitReview(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reviewing) return;
+    setBusyId(reviewing.id); setError(""); setNotice("");
+    try {
+      await authPost("customer/bookings/" + reviewing.id + "/review", {
+        rating: reviewRating,
+        body: reviewBody.trim(),
+      });
+      setNotice("Your verified review has been published.");
+      setReviewing(null); setReviewRating(5); setReviewBody("");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to submit your review.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   function downloadReceipt(booking: CustomerBooking) {
     const file = new Blob([receiptText(booking)], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(file);
@@ -155,7 +178,10 @@ export default function CustomerBookingsView() {
                 ...(["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"].includes(booking.status) ? { onCancelBooking: () => void cancelBooking(booking) } : {}),
                 ...(["CONFIRMED", "RESCHEDULED"].includes(booking.status) && booking.organization?.policy?.allowReschedule !== false ? { onReschedule: () => { setRescheduling(booking); setNewStart(""); } } : {}),
                 ...(["CANCELLED", "DECLINED", "EXPIRED"].includes(booking.status) && booking.organization?.slug ? { onBookAgain: () => router.push("/" + booking.organization!.slug) } : {}),
-                ...(booking.status === "COMPLETED" ? { onDownloadReceipt: () => downloadReceipt(booking) } : {}),
+                ...(booking.status === "COMPLETED" ? {
+                  onDownloadReceipt: () => downloadReceipt(booking),
+                  ...(!booking.customerReview ? { onLeaveReview: () => { setReviewing(booking); setReviewRating(5); setReviewBody(""); } } : {}),
+                } : {}),
               }}
             >
               {booking.status === "PENDING_PAYMENT" && busyId === booking.id ? <span className="text-xs text-text-secondary">Opening secure payment…</span> : null}
@@ -171,6 +197,18 @@ export default function CustomerBookingsView() {
           cancellationTerms={selected?.organization?.policy?.cancellationTerms ?? null}
         />
 
+        {reviewing ? <div className="fixed inset-0 z-[76] grid place-items-center bg-slate-950/45 p-4">
+          <form onSubmit={submitReview} className="bb-glass w-full max-w-md rounded-3xl p-5">
+            <h2 className="text-lg font-extrabold">Leave a verified review</h2>
+            <p className="mt-1 text-xs text-text-secondary">This review is linked to completed booking {reviewing.bookingReference}.</p>
+            <div className="mt-5 flex items-center gap-2" role="radiogroup" aria-label="Rating">
+              {[1,2,3,4,5].map(value=><button type="button" key={value} aria-checked={reviewRating===value} role="radio" onClick={()=>setReviewRating(value)} className={"grid h-10 w-10 place-items-center rounded-xl border "+(reviewRating>=value?"border-amber-400 bg-amber-400/10 text-amber-500":"border-border text-text-secondary")}><Star size={17} fill={reviewRating>=value?"currentColor":"none"}/></button>)}
+            </div>
+            <label className="mt-4 block text-xs font-bold">Your experience<textarea value={reviewBody} onChange={event=>setReviewBody(event.target.value)} maxLength={1200} rows={4} placeholder="Share what went well…" className="mt-2 w-full rounded-xl border border-border bg-surface p-3 text-sm"/></label>
+            {error ? <p role="alert" className="mt-3 text-xs text-rose-600">{error}</p> : null}
+            <div className="mt-5 flex gap-2"><button type="button" onClick={()=>setReviewing(null)} className="h-10 flex-1 rounded-xl border border-border text-xs font-bold">Close</button><button disabled={busyId===reviewing.id} className="h-10 flex-1 rounded-xl bg-brand-ocean text-xs font-bold text-white disabled:opacity-40">{busyId===reviewing.id?"Publishing…":"Publish verified review"}</button></div>
+          </form>
+        </div> : null}
         {rescheduling ? <div className="fixed inset-0 z-[75] grid place-items-center bg-slate-950/45 p-4">
           <form onSubmit={submitReschedule} className="bb-glass w-full max-w-md rounded-3xl p-5">
             <h2 className="text-lg font-extrabold">Reschedule booking</h2>
