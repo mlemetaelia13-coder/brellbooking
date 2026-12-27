@@ -277,8 +277,8 @@ export class BookingsService {
           }
           if (!chosen) {
             throw new ConflictException({
-              code: service.resourceType ? "RESOURCE_CAPACITY_EXCEEDED" : "SLOT_ALREADY_TAKEN",
-              message: service.resourceType ? "There are not enough seats or rooms available for this time." : "All specialists are already booked for this time.",
+              code: "SLOT_ALREADY_TAKEN",
+              message: service.resourceType ? "There are not enough group seats or resources available for this time." : "All specialists are already booked for this time.",
             });
           }
           return tx.booking.create({
@@ -822,7 +822,7 @@ export class BookingsService {
               }
             }
             if (!chosenResource) {
-              throw new ConflictException({ code: "RESOURCE_CAPACITY_EXCEEDED", message: "There are not enough group seats or resources available at the new time.", alternatives: available.slots.slice(0, 3) });
+              throw new ConflictException({ code: "SLOT_ALREADY_TAKEN", message: "There are not enough group seats or resources available at the new time.", alternatives: available.slots.slice(0, 3) });
             }
           }
           const changed = await tx.booking.updateMany({
