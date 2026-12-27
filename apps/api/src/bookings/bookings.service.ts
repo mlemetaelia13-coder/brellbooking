@@ -254,9 +254,23 @@ export class BookingsService {
       return true;
     });
     if (!completedNow) return;
-    const booking = await this.prisma.booking.findUnique({ where: { id: bookingId } });
+    const [booking, payment] = await Promise.all([
+      this.prisma.booking.findUnique({ where: { id: bookingId } }),
+      this.prisma.paymentTransaction.findUnique({
+        where: { id: transactionId },
+        select: { paymentMethod: true, confirmationCode: true, paymentAccount: true, merchantReference: true, amount: true, currency: true },
+      }),
+    ]);
     if (booking) {
-      await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", { passCode: booking.passCode });
+      await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", {
+        passCode: booking.passCode,
+        paymentMethod: payment?.paymentMethod,
+        confirmationCode: payment?.confirmationCode,
+        paymentAccount: payment?.paymentAccount,
+        merchantReference: payment?.merchantReference,
+        paidAmount: payment?.amount?.toString(),
+        paidCurrency: payment?.currency,
+      });
       if (booking.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(booking.id);
     }
   }

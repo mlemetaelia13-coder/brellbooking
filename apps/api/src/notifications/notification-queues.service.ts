@@ -80,28 +80,42 @@ export class NotificationQueuesService implements OnModuleDestroy {
 
   async scheduleBookingReminders(bookingId: string, startsAt: Date): Promise<void> {
     if (!this.remindersQueue) return;
-    await this.cancelBookingReminders(bookingId);
 
     const now = Date.now();
     const start = startsAt.getTime();
     const twentyFourHourDelay = start - 24 * 60 * 60 * 1_000 - now;
     const twoHourDelay = start - 2 * 60 * 60 * 1_000 - now;
+    const expectedStartAt = startsAt.toISOString();
 
-    // BullMQ reserves ":" in custom job IDs, so stable IDs use the equivalent hyphen form.
-    if (start - now > 24 * 60 * 60 * 1_000) {
-      await this.remindersQueue.add(
-        "booking-reminder",
-        { bookingId, eventType: "REMINDER_24H", expectedStartAt: startsAt.toISOString() } satisfies ReminderJobData,
-        { jobId: "reminder-24h-" + bookingId, delay: Math.max(0, twentyFourHourDelay) },
-      );
+    await this.ensureReminder(
+      "reminder-24h-" + bookingId,
+      { bookingId, eventType: "REMINDER_24H", expectedStartAt },
+      start - now > 24 * 60 * 60 * 1_000 ? Math.max(0, twentyFourHourDelay) : null,
+    );
+    await this.ensureReminder(
+      "reminder-2h-" + bookingId,
+      { bookingId, eventType: "REMINDER_2H", expectedStartAt },
+      start - now > 2 * 60 * 60 * 1_000 ? Math.max(0, twoHourDelay) : null,
+    );
+  }
+
+  private async ensureReminder(jobId: string, data: ReminderJobData, delay: number | null): Promise<void> {
+    if (!this.remindersQueue) return;
+    const existing = await this.remindersQueue.getJob(jobId);
+    if (existing) {
+      const state = await existing.getState();
+      if (
+        delay !== null &&
+        existing.data.expectedStartAt === data.expectedStartAt &&
+        ["delayed", "waiting", "waiting-children"].includes(state)
+      ) return;
+
+      // Active reminder handlers re-check booking status and startAt before dispatch.
+      if (state !== "active") await existing.remove();
+      else return;
     }
-    if (start - now > 2 * 60 * 60 * 1_000) {
-      await this.remindersQueue.add(
-        "booking-reminder",
-        { bookingId, eventType: "REMINDER_2H", expectedStartAt: startsAt.toISOString() } satisfies ReminderJobData,
-        { jobId: "reminder-2h-" + bookingId, delay: Math.max(0, twoHourDelay) },
-      );
-    }
+    if (delay === null) return;
+    await this.remindersQueue.add("booking-reminder", data, { jobId, delay });
   }
 
   async cancelBookingReminders(bookingId: string): Promise<void> {

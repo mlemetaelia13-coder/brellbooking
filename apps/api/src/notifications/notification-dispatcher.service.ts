@@ -131,11 +131,19 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
       select: { id: true, status: true, startsAt: true },
     });
     if (!booking || booking.status !== "CONFIRMED") return;
-    await this.queues.scheduleBookingReminders(booking.id, booking.startsAt);
+    try {
+      await this.queues.scheduleBookingReminders(booking.id, booking.startsAt);
+    } catch (error) {
+      this.logger.warn("Booking reminder scheduling deferred for " + bookingId + ": " + errorMessage(error));
+    }
   }
 
   async cancelBookingReminders(bookingId: string): Promise<void> {
-    await this.queues.cancelBookingReminders(bookingId);
+    try {
+      await this.queues.cancelBookingReminders(bookingId);
+    } catch (error) {
+      this.logger.warn("Booking reminder cleanup deferred for " + bookingId + ": " + errorMessage(error));
+    }
   }
 
   async dispatchReminder(
