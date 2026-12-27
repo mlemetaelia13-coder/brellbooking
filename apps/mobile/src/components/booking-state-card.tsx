@@ -7,14 +7,14 @@ import { useAppTheme } from "../theme/theme-provider";
 export type MobileBookingState = {
   status: string;
   bookingReference: string;
-  startsAt?: string;
-  endsAt?: string;
-  holdExpiresAt?: string | null;
-  cancelledAt?: string | null;
-  cancelReason?: string | null;
-  refundStatus?: string | null;
-  serviceName?: string;
-  locationName?: string;
+  startsAt?: string | undefined;
+  endsAt?: string | undefined;
+  holdExpiresAt?: string | null | undefined;
+  cancelledAt?: string | null | undefined;
+  cancelReason?: string | null | undefined;
+  refundStatus?: string | null | undefined;
+  serviceName?: string | undefined;
+  locationName?: string | undefined;
 };
 
 export type MobileBookingStateActions = {
