@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, Check, Clock3, ShieldCheck, Star, Users } from "lucide-react";
 
 type Location = { id: string; name: string; slug: string; addressLine1?: string | null; city?: string | null; currency: string; timezone: string };
@@ -23,6 +23,9 @@ const bookingSteps: Array<{ label: string; index: number }> = [
   { label: "Your details", index: 4 },
 ];
 type Hold = { bookingId: string; bookingReference: string; holdExpiresAt: string; status: string };
+class BookingRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly alternatives: Slot[] = []) { super(message); }
+}
 
 function money(value: string | number, currency: string) {
   return new Intl.NumberFormat("en-TZ", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value));
@@ -40,8 +43,16 @@ function timeLabel(date: string) {
 }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, cache: "no-store", headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
-  const payload = await response.json().catch(() => ({})) as T & { message?: string | string[] };
-  if (!response.ok) throw new Error(Array.isArray(payload.message) ? payload.message.join(", ") : payload.message || "Request failed. Please try again.");
+  const payload = await response.json().catch(() => ({})) as T & {
+    code?: string;
+    alternatives?: Slot[];
+    message?: string | string[] | { code?: string; message?: string; alternatives?: Slot[] };
+  };
+  if (!response.ok) {
+    const detail = payload.message && typeof payload.message === "object" && !Array.isArray(payload.message) ? payload.message : null;
+    const message = detail?.message || (Array.isArray(payload.message) ? payload.message.join(", ") : typeof payload.message === "string" ? payload.message : "Request failed. Please try again.");
+    throw new BookingRequestError(message, response.status, detail?.code || payload.code, detail?.alternatives || payload.alternatives || []);
+  }
   return payload;
 }
 
@@ -64,6 +75,9 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conflictRecovery, setConflictRecovery] = useState(false);
+  const holdIdempotencyKey = useRef<string | null>(null);
+  const checkoutIdempotencyKey = useRef<string | null>(null);
 
   const service = useMemo(() => business.services.find((item) => item.id === serviceId), [business.services, serviceId]);
   const location = useMemo(() => business.locations.find((item) => item.id === locationId), [business.locations, locationId]);
@@ -107,14 +121,28 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
     if (!selectedSlot || !service) return;
     setBusy(true); setError("");
     try {
+      holdIdempotencyKey.current ||= crypto.randomUUID();
       const next = await request<Hold>("/api/public/businesses/" + encodeURIComponent(business.slug) + "/bookings/hold", {
         method: "POST",
+        headers: { "Idempotency-Key": holdIdempotencyKey.current },
         body: JSON.stringify({ locationId, serviceItemId: service.id, ...(staffId !== "any" ? { staffProfileId: staffId } : {}), startAt: selectedSlot }),
       });
+      holdIdempotencyKey.current = null;
+      setConflictRecovery(false);
       setHold(next);
       setStep(4);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to hold this time.");
+      if (cause instanceof BookingRequestError && cause.code === "SLOT_ALREADY_TAKEN") {
+        holdIdempotencyKey.current = null;
+        setSelectedSlot("");
+        setSlots(cause.alternatives);
+        setConflictRecovery(true);
+        setError(cause.alternatives.length ? "" : cause.message);
+      } else if (cause instanceof TypeError) {
+        setError("Network connection interrupted. Check your connection and retry; this request keeps the same idempotency key.");
+      } else {
+        setError(cause instanceof Error ? cause.message : "Unable to hold this time.");
+      }
     } finally { setBusy(false); }
   }
 
@@ -123,10 +151,12 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
     if (!hold) return;
     setBusy(true); setError("");
     try {
+      checkoutIdempotencyKey.current ||= crypto.randomUUID();
       const saved = await request<{ bookingId: string; bookingReference: string; status: string; paymentRequired: boolean; amount: string; currency: string }>(
         "/api/public/businesses/" + encodeURIComponent(business.slug) + "/bookings/" + hold.bookingId + "/checkout",
-        { method: "POST", body: JSON.stringify(customer) },
+        { method: "POST", headers: { "Idempotency-Key": checkoutIdempotencyKey.current }, body: JSON.stringify(customer) },
       );
+      checkoutIdempotencyKey.current = null;
       if (saved.paymentRequired) {
         const payment = await request<{ redirectUrl: string }>("/api/payments/pesapal/initiate", {
           method: "POST", body: JSON.stringify({ bookingId: saved.bookingId }),
@@ -136,6 +166,7 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
       }
       setResult(saved.bookingReference + " · " + saved.status.replaceAll("_", " "));
       setHold(null);
+      checkoutIdempotencyKey.current = null;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to complete your booking.");
     } finally { setBusy(false); }
@@ -196,7 +227,8 @@ export function PublicBusinessBooking({ business }: { business: Business }) {
               <p className="mt-1 text-sm text-text-secondary">{service?.name} · {selectedPerson?.name || "Any available specialist"}</p>
               <label className="mt-5 block text-xs font-bold">Appointment date<input type="date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-border bg-canvas px-3 text-sm"/></label>
               <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-extrabold">Available time slots</h3><span className="text-[11px] text-text-secondary">{prettyDate(date)}</span></div>
-              {slotLoading ? <p className="py-8 text-center text-sm text-text-secondary">Checking live availability…</p> : slots.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map((slot) => <button key={slot.startAt} onClick={() => setSelectedSlot(slot.startAt)} className={"min-h-11 rounded-xl border px-3 text-xs font-bold " + (selectedSlot===slot.startAt ? "border-brand-ocean bg-brand-ocean text-white" : "border-border hover:border-brand-ocean")}>{timeLabel(slot.startAt)}</button>)}</div> : <p className="mt-3 rounded-xl bg-surface-secondary p-4 text-sm text-text-secondary">No available times for this date. Try another day or specialist.</p>}
+              {conflictRecovery ? <div role="alert" className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-xs text-amber-800 dark:text-amber-200">That slot was just taken. Choose one of the nearest available times below.</div> : null}
+              {slotLoading ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Array.from({length:6},(_,i)=><div key={i} className="h-11 animate-pulse rounded-xl bg-surface-secondary"/>)}</div> : slots.length ? <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{slots.map((slot) => <button key={slot.startAt} onClick={() => { setSelectedSlot(slot.startAt); setConflictRecovery(false); setError(""); }} className={"min-h-11 rounded-xl border px-3 text-xs font-bold " + (selectedSlot===slot.startAt ? "border-brand-ocean bg-brand-ocean text-white" : "border-border hover:border-brand-ocean")}>{timeLabel(slot.startAt)}</button>)}</div> : <p className="mt-3 rounded-xl bg-surface-secondary p-4 text-sm text-text-secondary">No available times for this date. Try another day or specialist.</p>}
               <div className="mt-6 flex gap-2"><button onClick={() => setStep(2)} className="min-h-12 rounded-xl border border-border px-5 text-sm font-bold">Back</button><button onClick={() => void reserveSlot()} disabled={!selectedSlot || busy || slotLoading} className="min-h-12 flex-1 rounded-xl bg-brand-ocean px-5 text-sm font-bold text-white disabled:opacity-40">{busy ? "Holding your slot…" : "Hold this time for 10 min"}</button></div>
             </> : null}
             {step === 4 && hold ? <>

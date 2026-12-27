@@ -104,13 +104,13 @@ export async function authGet<T>(path: string): Promise<T> {
   return result;
 }
 
-export async function authPatch<T>(path: string, body: Record<string, unknown>): Promise<T> {
+export async function authPatch<T>(path: string, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}): Promise<T> {
   const url = "/api/" + apiPath(path);
   const generationAtRequest = sessionGeneration;
   const send = () => fetch(url, {
     method: "PATCH",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify(body),
     cache: "no-store",
   });
