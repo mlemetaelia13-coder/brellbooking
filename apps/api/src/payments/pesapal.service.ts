@@ -112,8 +112,18 @@ export class PesapalService {
     if (status.currency && status.currency.trim() !== payment.currency.trim()) throw new ConflictException("Pesapal payment currency does not match the expected currency.");
     if (payment.status === "COMPLETED") return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "COMPLETED", bookingReference: payment.booking.bookingReference };
     if (status.status_code === 1) {
-      await this.bookings.markPaymentCompleted(payment.bookingId, payment.id, status as Record<string, unknown>);
-      return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "COMPLETED", bookingReference: payment.booking.bookingReference };
+      const completion = await this.bookings.markPaymentCompleted(payment.bookingId, payment.id, status as Record<string, unknown>);
+      const paymentStatus = completion?.needsManualResolution
+        ? "MANUAL_REVIEW"
+        : completion?.bookingStatus === "PENDING_APPROVAL"
+          ? "PENDING_APPROVAL"
+          : "COMPLETED";
+      return {
+        orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId,
+        orderMerchantReference: merchantReference, status: 200, paymentStatus,
+        bookingStatus: completion?.bookingStatus ?? payment.booking.status,
+        bookingReference: completion?.bookingReference ?? payment.booking.bookingReference,
+      };
     } else if (status.status_code && status.status_code > 1) {
       await this.prisma.paymentTransaction.update({ where: { id: payment.id }, data: { status: "FAILED", rawStatus: status as Prisma.InputJsonValue } });
       return { orderNotificationType: "IPNCHANGE", orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200, paymentStatus: "FAILED", bookingReference: payment.booking.bookingReference };

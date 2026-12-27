@@ -463,7 +463,17 @@ export class BookingsService {
       return { completedNow: true, needsManualResolution: false };
     }, { isolationLevel: "Serializable" });
 
-    if (!outcome.completedNow) return;
+    if (!outcome.completedNow) {
+      const current = await this.prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: { status: true, bookingReference: true },
+      });
+      return {
+        needsManualResolution: current?.status === "NEEDS_MANUAL_RESOLUTION",
+        bookingStatus: current?.status ?? "UNKNOWN",
+        bookingReference: current?.bookingReference ?? null,
+      };
+    }
     await this.queues.cancelHoldExpiration(bookingId).catch(() => undefined);
     const [booking, payment] = await Promise.all([
       this.prisma.booking.findUnique({ where: { id: bookingId } }),
@@ -472,7 +482,7 @@ export class BookingsService {
         select: { paymentMethod: true, confirmationCode: true, paymentAccount: true, merchantReference: true, amount: true, currency: true },
       }),
     ]);
-    if (!booking) return;
+    if (!booking) return { needsManualResolution: false, bookingStatus: "UNKNOWN", bookingReference: null };
     if (outcome.needsManualResolution) {
       await this.notifications.enqueueBookingEvent(booking, "BOOKING_MANUAL_RESOLUTION", {
         refundStatus: "REFUND_DUE",
@@ -480,7 +490,7 @@ export class BookingsService {
         paidAmount: payment?.amount?.toString(),
         paidCurrency: payment?.currency,
       });
-      return;
+      return { needsManualResolution: true, bookingStatus: booking.status, bookingReference: booking.bookingReference };
     }
     await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", {
       passCode: booking.passCode,
@@ -492,6 +502,11 @@ export class BookingsService {
       paidCurrency: payment?.currency,
     });
     if (booking.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(booking.id);
+    return {
+      needsManualResolution: false,
+      bookingStatus: booking.status,
+      bookingReference: booking.bookingReference,
+    };
   }
 
   async listCustomerBookings(user: { sub: string; email: string }) {
@@ -610,6 +625,9 @@ export class BookingsService {
     this.assertTenant(tenant);
     const booking = await this.getTenantBooking(tenant, id);
     this.stateMachine.assertTransition(booking.status, "CONFIRMED");
+    if (booking.status !== "PENDING_APPROVAL") {
+      throw new ConflictException("Only bookings awaiting merchant approval can be confirmed here. Complete the required payment first.");
+    }
     const result = await this.prisma.$transaction(async (tx) => {
       const changed = await tx.booking.updateMany({ where: { id, status: booking.status }, data: { status: "CONFIRMED", holdExpiresAt: null, passCode: booking.bookingReference } });
       if (changed.count !== 1) {

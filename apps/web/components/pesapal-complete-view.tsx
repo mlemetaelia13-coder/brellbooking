@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Clock3, ShieldCheck, XCircle } from "lucide-react";
 
-type PaymentResult = { paymentStatus?: "COMPLETED" | "FAILED" | "PENDING"; bookingReference?: string; message?: string };
+type PaymentResult = { paymentStatus?: "COMPLETED" | "FAILED" | "PENDING" | "PENDING_APPROVAL" | "MANUAL_REVIEW"; bookingStatus?: string; bookingReference?: string; message?: string };
 
 export default function PesapalCompleteView() {
   const [state, setState] = useState<"checking" | "completed" | "failed" | "pending" | "missing">("checking");
@@ -31,6 +31,12 @@ export default function PesapalCompleteView() {
         if (data.paymentStatus === "COMPLETED") {
           setState("completed");
           setMessage("Your payment is verified and your booking is confirmed.");
+        } else if (data.paymentStatus === "MANUAL_REVIEW") {
+          setState("pending");
+          setMessage("Your payment was received after the reservation hold closed. The payment is flagged for manual resolution/refund; the booking is not confirmed.");
+        } else if (data.paymentStatus === "PENDING_APPROVAL") {
+          setState("pending");
+          setMessage("Your payment is verified. The business still needs to approve the booking before it becomes confirmed.");
         } else if (data.paymentStatus === "FAILED") {
           setState("failed");
           setMessage("Pesapal reported that this payment did not complete. Your slot may remain held briefly while you retry or contact the business.");
