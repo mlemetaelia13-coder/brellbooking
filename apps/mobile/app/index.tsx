@@ -411,6 +411,8 @@ const styles = StyleSheet.create({
   bookingList: { gap: 13, paddingBottom: 20 },
   reschedulePanel: { padding: 15, borderRadius: 18, borderWidth: 1, gap: 10 },
   rescheduleInput: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 12 },
+  reviewInput: { minHeight: 90, borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 12, textAlignVertical: "top" },
+  ratingRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   rescheduleActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   bookingSkeleton: { height: 142, borderRadius: 20, borderWidth: 1 },
   profileAction: { alignSelf: "flex-start", color: "#0D9488", fontSize: 12, fontFamily: "Manrope_700Bold", paddingVertical: 12 },
