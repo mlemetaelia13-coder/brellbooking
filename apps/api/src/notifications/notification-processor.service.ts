@@ -43,7 +43,7 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const backoffStrategy = (attemptsMade: number, type: string): number => {
+    const backoffStrategy = (attemptsMade: number, type?: string): number => {
       if (type !== "fivefold-exponential") return -1;
       // Three total attempts mean two waits: 5s, then 25s. 125s is the
       // next theoretical interval and is only used if attempts is raised to 4.
