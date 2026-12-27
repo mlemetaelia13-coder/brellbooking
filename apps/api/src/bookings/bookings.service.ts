@@ -5,10 +5,13 @@ import { randomUUID } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { TenantContext } from "../organizations/organization.types.js";
 import { NotificationOutboxService } from "../notifications/notification-outbox.service.js";
+import { NotificationQueuesService } from "../notifications/notification-queues.service.js";
+import { BookingReliabilityService } from "./booking-reliability.service.js";
+import { BookingStateMachineService } from "./booking-state-machine.service.js";
 import { generateAvailabilitySlots, localDateOf } from "../availability/slot-generator.js";
 import type { AvailabilityQueryDto, BreakPeriodDto, CheckoutBookingDto, HoldBookingDto } from "./booking.dto.js";
 
-const ACTIVE_ALLOCATION_STATUSES = ["PENDING_APPROVAL", "CONFIRMED"] as const;
+const ACTIVE_ALLOCATION_STATUSES = ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] as const;
 const HOLD_DURATION_MS = 10 * 60_000;
 
 @Injectable()
@@ -16,6 +19,9 @@ export class BookingsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(NotificationOutboxService) private readonly notifications: NotificationOutboxService,
+    @Inject(NotificationQueuesService) private readonly queues: NotificationQueuesService,
+    @Inject(BookingReliabilityService) private readonly reliability: BookingReliabilityService,
+    @Inject(BookingStateMachineService) private readonly stateMachine: BookingStateMachineService,
   ) {}
 
   private async publishedOrganization(slug: string) {
@@ -110,7 +116,7 @@ export class BookingsService {
         ...(query.staffProfileId ? { staffProfileId: query.staffProfileId } : {}),
         startsAt: { lt: dayTo }, endsAt: { gt: dayFrom },
         OR: [
-          { status: { in: ["PENDING_APPROVAL", "CONFIRMED"] } },
+          { status: { in: ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
           { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
         ],
       },
@@ -156,42 +162,59 @@ export class BookingsService {
       const availability = await this.getAvailability(slug, { locationId: input.locationId, serviceItemId: input.serviceItemId, ...(candidateId ? { staffProfileId: candidateId } : {}), date });
       if (availability.slots.some((slot) => new Date(slot.startAt).getTime() === startAt.getTime())) allowedCandidates.push(candidateId);
     }
-    if (!allowedCandidates.length) throw new ConflictException("That time slot is no longer available. Please choose another time.");
+    if (!allowedCandidates.length) throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt);
     const endAt = new Date(startAt.getTime() + service.durationMinutes * 60_000);
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, organization.policy?.bufferBeforeMinutes ?? 0) * 60_000);
     const blockEnd = new Date(endAt.getTime() + Math.max(service.bufferAfterMinutes, organization.policy?.bufferAfterMinutes ?? 15) * 60_000);
     const holdExpiresAt = new Date(Date.now() + HOLD_DURATION_MS);
     const bookingReference = "BRL-" + randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
 
-    const booking = await this.prisma.$transaction(async (tx) => {
-      const lockKey = input.locationId + ":" + date;
-      await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", organization.id, lockKey);
-      let staffId: string | null | undefined;
-      for (const candidateId of allowedCandidates) {
-        const overlap = await tx.bookingAllocation.findFirst({
-          where: {
-            organizationId: organization.id, locationId: input.locationId, staffProfileId: candidateId,
-            startsAt: { lt: blockEnd }, endsAt: { gt: blockStart },
-            OR: [
-              { status: { in: ["PENDING_APPROVAL", "CONFIRMED"] } },
-              { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
-            ],
-          },
-          select: { id: true },
-        });
-        if (!overlap) { staffId = candidateId; break; }
+    let booking;
+    try {
+      booking = await this.reliability.withAvailabilityLocks(
+        allowedCandidates.map((candidateId) => organization.id + ":" + input.locationId + ":" + (candidateId || "unassigned") + ":" + date),
+        () => this.prisma.$transaction(async (tx) => {
+          const lockKey = input.locationId + ":" + date;
+          await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", organization.id, lockKey);
+          let staffId: string | null | undefined;
+          for (const candidateId of allowedCandidates) {
+            if (candidateId) {
+              await tx.$queryRawUnsafe('SELECT id FROM "staff_profiles" WHERE id = $1::uuid FOR UPDATE', candidateId);
+            } else {
+              await tx.$queryRawUnsafe('SELECT id FROM "business_locations" WHERE id = $1::uuid FOR UPDATE', input.locationId);
+            }
+            const overlap = await tx.bookingAllocation.findFirst({
+              where: {
+                organizationId: organization.id, locationId: input.locationId, staffProfileId: candidateId,
+                startsAt: { lt: blockEnd }, endsAt: { gt: blockStart },
+                OR: [
+                  { status: { in: ["PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED"] } },
+                  { status: { in: ["HELD", "PENDING_PAYMENT"] }, expiresAt: { gt: new Date() } },
+                ],
+              },
+              select: { id: true },
+            });
+            if (!overlap) { staffId = candidateId; break; }
+          }
+          if (staffId === undefined) throw new ConflictException("All specialists are already booked for this time.");
+          return tx.booking.create({
+            data: {
+              organizationId: organization.id, locationId: input.locationId, serviceItemId: input.serviceItemId,
+              staffProfileId: staffId, bookingReference, startsAt: startAt, endsAt: endAt, status: "HELD",
+              holdExpiresAt, amount: service.price, currency: service.currency,
+              allocations: { create: { organizationId: organization.id, locationId: input.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "HELD", expiresAt: holdExpiresAt } },
+              statusLogs: { create: { fromStatus: null, toStatus: "HELD", actorType: "CUSTOMER" } },
+            },
+          });
+        }, { isolationLevel: "Serializable" }),
+      );
+    } catch (error) {
+      if (error instanceof ConflictException || isSerializationFailure(error)) {
+        throw await this.slotAlreadyTaken(slug, input.locationId, input.serviceItemId, input.staffProfileId, date, startAt);
       }
-      if (staffId === undefined) throw new ConflictException("All specialists are already booked for this time.");
-      return tx.booking.create({
-        data: {
-          organizationId: organization.id, locationId: input.locationId, serviceItemId: input.serviceItemId,
-          staffProfileId: staffId, bookingReference, startsAt: startAt, endsAt: endAt, status: "HELD",
-          holdExpiresAt, amount: service.price, currency: service.currency,
-          allocations: { create: { organizationId: organization.id, locationId: input.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "HELD", expiresAt: holdExpiresAt } },
-          statusLogs: { create: { fromStatus: null, toStatus: "HELD", actorType: "CUSTOMER" } },
-        },
-      });
-    });
+      throw error;
+    }
+    await this.queues.scheduleHoldExpiration(booking.id, holdExpiresAt).catch(() => undefined);
     return { bookingId: booking.id, bookingReference: booking.bookingReference, holdExpiresAt: holdExpiresAt.toISOString(), status: booking.status };
   }
 
@@ -220,6 +243,11 @@ export class BookingsService {
       return result;
     });
     await this.notifications.enqueueBookingEvent(updated, "NEW_MERCHANT_BOOKING");
+    if (updated.status === "PENDING_PAYMENT") {
+      await this.queues.scheduleHoldExpiration(updated.id, updated.holdExpiresAt).catch(() => undefined);
+    } else {
+      await this.queues.cancelHoldExpiration(updated.id).catch(() => undefined);
+    }
     if (updated.status === "CONFIRMED") {
       await this.notifications.enqueueBookingEvent(updated, "BOOKING_CONFIRMED");
       await this.notifications.scheduleBookingReminders(updated.id);
@@ -228,32 +256,79 @@ export class BookingsService {
   }
 
   async markPaymentCompleted(bookingId: string, transactionId: string, providerData: Record<string, unknown>) {
-    const completedNow = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const transaction = await tx.paymentTransaction.findUnique({ where: { id: transactionId } });
       if (!transaction) throw new NotFoundException("Payment transaction was not found.");
+      if (transaction.status === "COMPLETED" || transaction.status === "REFUND_DUE") {
+        return { completedNow: false, needsManualResolution: transaction.status === "REFUND_DUE" };
+      }
+      const booking = await tx.booking.findUnique({ where: { id: bookingId } });
+      if (!booking) throw new NotFoundException("Booking associated with this payment was not found.");
+
+      const now = new Date();
+      const closed = ["EXPIRED", "CANCELLED", "DECLINED", "COMPLETED", "NEEDS_MANUAL_RESOLUTION"].includes(booking.status);
+      const unpaidHoldExpired = ["HELD", "PENDING_PAYMENT"].includes(booking.status)
+        && (!booking.holdExpiresAt || booking.holdExpiresAt <= now);
+
+      if (closed || unpaidHoldExpired) {
+        await tx.paymentTransaction.update({
+          where: { id: transactionId },
+          data: {
+            status: "REFUND_DUE", completedAt: now,
+            paymentMethod: typeof providerData.payment_method === "string" ? providerData.payment_method : null,
+            confirmationCode: typeof providerData.confirmation_code === "string" ? providerData.confirmation_code : null,
+            paymentAccount: typeof providerData.payment_account === "string" ? providerData.payment_account : null,
+            rawStatus: providerData as never,
+          },
+        });
+        if (booking.status !== "NEEDS_MANUAL_RESOLUTION") {
+          await tx.booking.update({
+            where: { id: bookingId },
+            data: { status: "NEEDS_MANUAL_RESOLUTION", holdExpiresAt: null, refundStatus: "REFUND_DUE" },
+          });
+          await tx.bookingAllocation.updateMany({
+            where: { bookingId },
+            data: { status: "EXPIRED", expiresAt: null },
+          });
+          await tx.bookingStatusLog.create({
+            data: {
+              bookingId, fromStatus: booking.status, toStatus: "NEEDS_MANUAL_RESOLUTION",
+              actorType: "PAYMENT", reason: "Payment arrived after the booking hold expired or the booking was closed.",
+              metadata: { paymentTransactionId: transactionId, refundStatus: "REFUND_DUE" },
+            },
+          });
+        }
+        return { completedNow: true, needsManualResolution: true };
+      }
+
       const claimed = await tx.paymentTransaction.updateMany({
-        where: { id: transactionId, status: { not: "COMPLETED" } },
+        where: { id: transactionId, status: { notIn: ["COMPLETED", "REFUND_DUE"] } },
         data: {
-          status: "COMPLETED", completedAt: new Date(),
+          status: "COMPLETED", completedAt: now,
           paymentMethod: typeof providerData.payment_method === "string" ? providerData.payment_method : null,
           confirmationCode: typeof providerData.confirmation_code === "string" ? providerData.confirmation_code : null,
           paymentAccount: typeof providerData.payment_account === "string" ? providerData.payment_account : null,
           rawStatus: providerData as never,
         },
       });
-      if (claimed.count !== 1) return false;
-      const booking = await tx.booking.findUnique({ where: { id: bookingId } });
-      if (!booking) throw new NotFoundException("Booking associated with this payment was not found.");
+      if (claimed.count !== 1) return { completedNow: false, needsManualResolution: false };
+
       if (booking.status === "PENDING_PAYMENT" || booking.status === "HELD") {
         const policy = await tx.businessPolicy.findUnique({ where: { organizationId: booking.organizationId } });
         const target = policy?.requireApproval ? "PENDING_APPROVAL" : "CONFIRMED";
-        await tx.booking.update({ where: { id: bookingId }, data: { status: target, holdExpiresAt: null, passCode: target === "CONFIRMED" ? booking.bookingReference : null } });
+        this.stateMachine.assertTransition(booking.status, target);
+        await tx.booking.update({
+          where: { id: bookingId },
+          data: { status: target, holdExpiresAt: null, passCode: target === "CONFIRMED" ? booking.bookingReference : null },
+        });
         await tx.bookingAllocation.updateMany({ where: { bookingId }, data: { status: target, expiresAt: null } });
         await tx.bookingStatusLog.create({ data: { bookingId, fromStatus: booking.status, toStatus: target, actorType: "PAYMENT" } });
       }
-      return true;
-    });
-    if (!completedNow) return;
+      return { completedNow: true, needsManualResolution: false };
+    }, { isolationLevel: "Serializable" });
+
+    if (!outcome.completedNow) return;
+    await this.queues.cancelHoldExpiration(bookingId).catch(() => undefined);
     const [booking, payment] = await Promise.all([
       this.prisma.booking.findUnique({ where: { id: bookingId } }),
       this.prisma.paymentTransaction.findUnique({
@@ -261,24 +336,32 @@ export class BookingsService {
         select: { paymentMethod: true, confirmationCode: true, paymentAccount: true, merchantReference: true, amount: true, currency: true },
       }),
     ]);
-    if (booking) {
-      await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", {
-        passCode: booking.passCode,
-        paymentMethod: payment?.paymentMethod,
-        confirmationCode: payment?.confirmationCode,
-        paymentAccount: payment?.paymentAccount,
+    if (!booking) return;
+    if (outcome.needsManualResolution) {
+      await this.notifications.enqueueBookingEvent(booking, "BOOKING_MANUAL_RESOLUTION", {
+        refundStatus: "REFUND_DUE",
         merchantReference: payment?.merchantReference,
         paidAmount: payment?.amount?.toString(),
         paidCurrency: payment?.currency,
       });
-      if (booking.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(booking.id);
+      return;
     }
+    await this.notifications.enqueueBookingEvent(booking, "PAYMENT_CONFIRMED", {
+      passCode: booking.passCode,
+      paymentMethod: payment?.paymentMethod,
+      confirmationCode: payment?.confirmationCode,
+      paymentAccount: payment?.paymentAccount,
+      merchantReference: payment?.merchantReference,
+      paidAmount: payment?.amount?.toString(),
+      paidCurrency: payment?.currency,
+    });
+    if (booking.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(booking.id);
   }
 
   async listBusinessBookings(tenant: TenantContext, filters: { status?: string; locationId?: string; staffProfileId?: string; from?: string; to?: string }) {
     this.assertTenant(tenant);
     if (filters.locationId && tenant.branchScope.length && !tenant.branchScope.includes(filters.locationId)) throw new ForbiddenException("You do not have access to this branch.");
-    const allowedStatuses = ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "DECLINED", "CANCELLED", "EXPIRED"];
+    const allowedStatuses = ["HELD", "PENDING_PAYMENT", "PENDING_APPROVAL", "CONFIRMED", "RESCHEDULED", "COMPLETED", "NEEDS_MANUAL_RESOLUTION", "DECLINED", "CANCELLED", "EXPIRED"];
     if (filters.status && !allowedStatuses.includes(filters.status)) throw new BadRequestException("Unknown booking status filter.");
     if (filters.from && Number.isNaN(new Date(filters.from).getTime())) throw new BadRequestException("Invalid start date filter.");
     if (filters.to && Number.isNaN(new Date(filters.to).getTime())) throw new BadRequestException("Invalid end date filter.");
@@ -304,13 +387,16 @@ export class BookingsService {
   async confirmBooking(tenant: TenantContext, id: string, userId: string) {
     this.assertTenant(tenant);
     const booking = await this.getTenantBooking(tenant, id);
-    if (!["PENDING_APPROVAL"].includes(booking.status)) throw new ConflictException("This booking cannot be confirmed from its current state. Payment must be completed first when a deposit is required.");
+    this.stateMachine.assertTransition(booking.status, "CONFIRMED");
     const result = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.booking.update({ where: { id }, data: { status: "CONFIRMED", holdExpiresAt: null, passCode: booking.bookingReference } });
+      const changed = await tx.booking.updateMany({ where: { id, status: booking.status }, data: { status: "CONFIRMED", holdExpiresAt: null, passCode: booking.bookingReference } });
+      if (changed.count !== 1) this.stateMachine.assertTransition("CANCELLED", "CONFIRMED");
+      const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
       await tx.bookingAllocation.updateMany({ where: { bookingId: id }, data: { status: "CONFIRMED", expiresAt: null } });
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CONFIRMED", actorUserId: userId, actorType: "MERCHANT" } });
       return updated;
-    });
+    }, { isolationLevel: "Serializable" });
+    await this.queues.cancelHoldExpiration(result.id).catch(() => undefined);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CONFIRMED", { passCode: result.passCode });
     await this.notifications.scheduleBookingReminders(result.id);
     return result;
@@ -319,13 +405,13 @@ export class BookingsService {
   async declineBooking(tenant: TenantContext, id: string, userId: string, reason: string) {
     this.assertTenant(tenant);
     const booking = await this.getTenantBooking(tenant, id);
-    if (["CONFIRMED", "CANCELLED", "DECLINED"].includes(booking.status)) throw new ConflictException("This booking cannot be declined.");
+    this.stateMachine.assertTransition(booking.status, "DECLINED");
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.booking.update({ where: { id }, data: { status: "DECLINED", holdExpiresAt: null } });
       await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "DECLINED", actorUserId: userId, actorType: "MERCHANT", reason } });
       return updated;
-    });
+    }, { isolationLevel: "Serializable" });
     await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, declined: true });
     return result;
@@ -343,6 +429,7 @@ export class BookingsService {
     ]);
     if (!service || !location) throw new NotFoundException("Booking service or branch was not found.");
     if (policy && !policy.allowReschedule) throw new ForbiddenException("Rescheduling is disabled by business policy.");
+    this.stateMachine.assertTransition(booking.status, "RESCHEDULED");
     const staffId = staffProfileId ?? booking.staffProfileId;
     const endAt = new Date(startAt.getTime() + service.durationMinutes * 60_000);
     const blockStart = new Date(startAt.getTime() - Math.max(service.bufferBeforeMinutes, policy?.bufferBeforeMinutes ?? 0) * 60_000);
@@ -360,30 +447,36 @@ export class BookingsService {
         select: { id: true },
       });
       if (overlap) throw new ConflictException("The new time is already allocated.");
-      const updated = await tx.booking.update({ where: { id }, data: { startsAt: startAt, endsAt: endAt, staffProfileId: staffId } });
+      const updated = await tx.booking.update({ where: { id }, data: { startsAt: startAt, endsAt: endAt, staffProfileId: staffId, status: "RESCHEDULED" } });
       await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
-      await tx.bookingAllocation.create({ data: { bookingId: id, organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: booking.status } });
-      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: booking.status, actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { rescheduledTo: startAt.toISOString() } } });
+      await tx.bookingAllocation.create({ data: { bookingId: id, organizationId: tenant.id, locationId: booking.locationId, staffProfileId: staffId, startsAt: blockStart, endsAt: blockEnd, status: "RESCHEDULED" } });
+      await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "RESCHEDULED", actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { rescheduledTo: startAt.toISOString() } } });
       return updated;
     });
     await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_RESCHEDULED", { startAt: startAt.toISOString(), reason });
-    if (result.status === "CONFIRMED") await this.notifications.scheduleBookingReminders(result.id);
+    if (result.status === "CONFIRMED" || result.status === "RESCHEDULED") await this.notifications.scheduleBookingReminders(result.id);
     return result;
   }
 
   async cancelBooking(tenant: TenantContext, id: string, userId: string, reason?: string) {
     this.assertTenant(tenant);
     const booking = await this.getTenantBooking(tenant, id);
-    if (["CANCELLED", "DECLINED", "EXPIRED"].includes(booking.status)) throw new ConflictException("This booking is already closed.");
+    this.stateMachine.assertTransition(booking.status, "CANCELLED");
     const policy = await this.prisma.businessPolicy.findUnique({ where: { organizationId: tenant.id } });
     const refundEligible = booking.startsAt.getTime() - Date.now() >= (policy?.cancellationWindowHours ?? 24) * 3_600_000;
     const result = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.booking.update({ where: { id }, data: { status: "CANCELLED", holdExpiresAt: null } });
+      const changed = await tx.booking.updateMany({
+        where: { id, status: booking.status },
+        data: { status: "CANCELLED", holdExpiresAt: null, cancelledAt: new Date(), cancelReason: reason ?? null, refundStatus: refundEligible ? "ELIGIBLE_FOR_REVIEW" : "NOT_ELIGIBLE" },
+      });
+      if (changed.count !== 1) this.stateMachine.assertTransition("CANCELLED", "CANCELLED");
+      const updated = await tx.booking.findUniqueOrThrow({ where: { id } });
       await tx.bookingAllocation.deleteMany({ where: { bookingId: id } });
       await tx.bookingStatusLog.create({ data: { bookingId: id, fromStatus: booking.status, toStatus: "CANCELLED", actorUserId: userId, actorType: "MERCHANT", reason: reason ?? null, metadata: { refundEligible } } });
       return updated;
-    });
+    }, { isolationLevel: "Serializable" });
+    await this.queues.cancelHoldExpiration(result.id).catch(() => undefined);
     await this.notifications.cancelBookingReminders(result.id);
     await this.notifications.enqueueBookingEvent(result, "BOOKING_CANCELLED", { reason, refundEligible });
     return { ...result, refundEligible, refundStatus: "MANUAL_REVIEW_REQUIRED" };
@@ -415,6 +508,27 @@ export class BookingsService {
     return { success: true };
   }
 
+  private async slotAlreadyTaken(slug: string, locationId: string, serviceItemId: string, staffProfileId: string | undefined, startDate: string, requestedStart: Date): Promise<ConflictException> {
+    const alternatives: Array<{ startAt: string; endAt: string }> = [];
+    const base = new Date(startDate + "T00:00:00.000Z");
+    for (let offset = 0; offset < 14 && alternatives.length < 3; offset += 1) {
+      const date = new Date(base.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+      const availability = await this.getAvailability(slug, {
+        locationId, serviceItemId, ...(staffProfileId ? { staffProfileId } : {}), date,
+      });
+      for (const slot of availability.slots) {
+        if (new Date(slot.startAt) <= requestedStart) continue;
+        alternatives.push({ startAt: slot.startAt, endAt: slot.endAt });
+        if (alternatives.length === 3) break;
+      }
+    }
+    return new ConflictException({
+      code: "SLOT_ALREADY_TAKEN",
+      message: "That time slot is no longer available. Choose one of these alternatives.",
+      alternatives,
+    });
+  }
+
   private assertTenant(tenant: TenantContext) {
     if (tenant.type !== "BUSINESS") throw new ForbiddenException("Bookings are only available in a BUSINESS workspace.");
     this.prisma.assertConfigured();
@@ -441,4 +555,8 @@ function localTimeToUtc(date: string, time: string, timezone: string): Date {
     candidate = wallTime - (Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute")) - candidate);
   }
   return new Date(candidate);
+}
+
+function isSerializationFailure(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "P2034");
 }
