@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
@@ -27,7 +28,7 @@ export class NotificationQueuesService implements OnModuleDestroy {
   private readonly dispatchQueue: Queue | null;
   private readonly remindersQueue: Queue | null;
 
-  constructor(config: ConfigService) {
+  constructor(@Inject(ConfigService) config: ConfigService) {
     const redisUrl = config.get<string>("REDIS_URL");
     if (!redisUrl) {
       this.redis = null;

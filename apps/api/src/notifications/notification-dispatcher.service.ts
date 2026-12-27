@@ -1,6 +1,6 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
-import { Prisma, type NotificationEventType } from "@prisma/client";
-import type { NotificationChannel } from "@prisma/client";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import type { Prisma, NotificationEventType, NotificationChannel } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationQueuesService } from "./notification-queues.service.js";
 
@@ -18,8 +18,8 @@ export class NotificationDispatcherService implements OnModuleInit, OnModuleDest
   private flushing = false;
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly queues: NotificationQueuesService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(NotificationQueuesService) private readonly queues: NotificationQueuesService,
   ) {}
 
   onModuleInit(): void {

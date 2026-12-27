@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Expo } from "expo-server-sdk";
 import type { NotificationLog } from "@prisma/client";
@@ -11,7 +11,7 @@ export class PushChannelAdapter implements NotificationChannelAdapter {
   private readonly logger = new Logger(PushChannelAdapter.name);
   private readonly expo: Expo;
 
-  constructor(config: ConfigService, private readonly prisma: PrismaService) {
+  constructor(@Inject(ConfigService) config: ConfigService, @Inject(PrismaService) private readonly prisma: PrismaService) {
     this.expo = new Expo({ accessToken: config.get<string>("EXPO_ACCESS_TOKEN") });
   }
 

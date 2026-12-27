@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { NotificationLog } from "@prisma/client";
 import type { NotificationChannelAdapter, NotificationDeliveryResult } from "./channel.types.js";
@@ -7,7 +7,7 @@ import { bookingReference, displayStartAt, escapeHtml, eventLabel, notificationP
 @Injectable()
 export class EmailChannelAdapter implements NotificationChannelAdapter {
   private readonly logger = new Logger(EmailChannelAdapter.name);
-  constructor(private readonly config: ConfigService) {}
+  constructor(@Inject(ConfigService) private readonly config: ConfigService) {}
 
   async send(log: NotificationLog): Promise<NotificationDeliveryResult> {
     const payload = notificationPayload(log);

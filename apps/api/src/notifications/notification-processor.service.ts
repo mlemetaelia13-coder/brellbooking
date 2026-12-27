@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Worker, type Job } from "bullmq";
 import type { NotificationLog } from "@prisma/client";
@@ -20,14 +21,14 @@ export class NotificationProcessor implements OnModuleInit, OnModuleDestroy {
   private remindersWorker: Worker | null = null;
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly queues: NotificationQueuesService,
-    private readonly config: ConfigService,
-    private readonly dispatcher: NotificationDispatcherService,
-    private readonly email: EmailChannelAdapter,
-    private readonly sms: SmsChannelAdapter,
-    private readonly whatsapp: WhatsAppChannelAdapter,
-    private readonly push: PushChannelAdapter,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(NotificationQueuesService) private readonly queues: NotificationQueuesService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Inject(NotificationDispatcherService) private readonly dispatcher: NotificationDispatcherService,
+    @Inject(EmailChannelAdapter) private readonly email: EmailChannelAdapter,
+    @Inject(SmsChannelAdapter) private readonly sms: SmsChannelAdapter,
+    @Inject(WhatsAppChannelAdapter) private readonly whatsapp: WhatsAppChannelAdapter,
+    @Inject(PushChannelAdapter) private readonly push: PushChannelAdapter,
   ) {}
 
   onModuleInit(): void {
