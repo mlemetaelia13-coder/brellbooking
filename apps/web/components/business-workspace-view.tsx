@@ -353,7 +353,7 @@ export function BusinessWorkspaceView() {
               <button disabled={saving || locationFilter === "all"} className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-ocean px-4 text-sm font-bold text-white disabled:opacity-40"><CalendarClock size={15} /> Save opening hours</button>
             </form> : null}
 
-            {tab === "policies" ? <form onSubmit={(event) => { event.preventDefault(); void submit<Policy>("business/policy", policy as unknown as Record<string, unknown>, "Booking policies saved.", setPolicy); }} className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-surface p-5 sm:grid-cols-2">
+            {tab === "policies" ? <form onSubmit={(event) => { event.preventDefault(); void submit<Policy>("business/policy", { cancellationWindowHours: Number(policy.cancellationWindowHours), minimumAdvanceHours: Number(policy.minimumAdvanceHours), maximumAdvanceDays: Number(policy.maximumAdvanceDays), allowReschedule: Boolean(policy.allowReschedule), requireApproval: Boolean(policy.requireApproval), depositRequired: Boolean(policy.depositRequired), depositPercentage: Number(policy.depositPercentage), cancellationTerms: policy.cancellationTerms ?? "" }, "Booking policies saved.", setPolicy); }} className="grid max-w-3xl gap-4 rounded-2xl border border-border bg-surface p-5 sm:grid-cols-2">
               <h2 className="text-base font-extrabold sm:col-span-2">Booking and cancellation rules</h2>
               {([
                 ["cancellationWindowHours", "Cancellation notice (hours)"],
